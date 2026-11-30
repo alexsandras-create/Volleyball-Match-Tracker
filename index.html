@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#183b63">
+<meta name="description" content="Offlinefähige Volleyball-Statistik für Teams, Spiele und Spielerinnen.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Volleyball Match Tracker</title>
+<style>
+:root{color-scheme:light dark;--blue:#183b63;--line:#d7dee7;--panel:#f2f5f8;--card:#fff;--ink:#172536;--muted:#667587;--green:#16834a;--red:#c43d3d}
+@media(prefers-color-scheme:dark){:root{--line:#3a4655;--panel:#202b38;--card:#17212c;--ink:#eef3f8;--muted:#aab7c5}}
+*{box-sizing:border-box}body{margin:0;background:var(--panel);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--blue);color:white;padding:16px max(14px,env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+header h1{font-size:19px;margin:0}header p{font-size:12px;margin:3px 0 0;opacity:.85}
+main{max-width:850px;margin:auto;padding:12px 12px 40px}
+nav{display:flex;gap:4px;overflow:auto;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:61px;z-index:4}
+nav button{white-space:nowrap;border:0;border-bottom:3px solid transparent;background:none;padding:12px 13px;color:var(--muted);font-weight:650}
+nav button.active{border-color:var(--blue);color:var(--ink)}
+section{display:none;gap:10px}section.active{display:grid}
+.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px}
+h2{font-size:16px;margin:0 0 11px}h3{font-size:14px;margin:0 0 8px}
+.small{font-size:12px;color:var(--muted)}label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+input,select,textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:11px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6ea8e8;outline-offset:2px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:10px 12px;font-weight:650}
+.primary{background:var(--blue);color:white;border-color:var(--blue)}.danger{color:var(--red)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.playergrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.player{min-height:62px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:7px 3px;display:grid;place-content:center;text-align:center;gap:3px;min-width:0}
+.player strong{font-size:19px}.player span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player.selected,.action.selected{outline:2px solid var(--blue);background:#e8f0fa;color:#172536}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.action{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:14px 7px;font-weight:700}
+.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.results button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:12px 6px;border-radius:8px;font-weight:700}.positive{color:var(--green)!important;border-color:var(--green)!important}.negative{color:var(--red)!important;border-color:var(--red)!important}
+.score{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}.center{text-align:center}.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{background:var(--panel);padding:12px;border-radius:9px}.metric strong{display:block;font-size:23px}
+.notice{padding:10px;border-radius:8px;background:var(--panel);font-size:12px;color:var(--muted)}
+.listitem{padding:10px 0;border-bottom:1px solid var(--line)}.listitem:last-child{border:0}
+.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}th,td{padding:9px 7px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.court{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;background:var(--panel);padding:8px;border-radius:9px}.court button{min-height:60px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font-size:12px}.court strong{display:block;font-size:17px}
+.hidden{display:none!important}.tag{background:var(--panel);padding:4px 7px;border-radius:5px;font-size:11px}
+#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#172536;color:white;padding:11px 16px;border-radius:9px;z-index:20;max-width:90%;display:none}
+@media(min-width:650px){.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><div class="row"><div><h1>Volleyball Match Tracker</h1><p>Teamverwaltung · Live-Statistik · Spielerinnenanalyse</p></div><span id="saveState" class="tag">Offline bereit</span></div></header>
+<nav id="nav">
+<button class="active" data-page="teams">Teams</button><button data-page="match">Spiel</button><button data-page="live">Live</button><button data-page="stats">Statistik</button><button data-page="history">Spiele & Export</button>
+</nav>
+<main>
+<section id="teams" class="active">
+<div class="card"><h2>Team erstellen</h2><div class="grid2"><input id="teamName" placeholder="Teamname"><button class="btn primary" id="addTeam">+ Team erstellen</button></div><p class="small">Spielerinnen können mehreren Teams zugeordnet werden. Ihre Gesamtstatistik bleibt über alle Teams hinweg verknüpft.</p></div>
+<div class="card"><h2>Gespeicherte Teams</h2><div id="teamList"></div></div>
+<div class="card"><h2>Spielerinnen-Datenbank</h2><div class="notice">Jede Spielerin wird einmal angelegt und erhält eine interne ID. Die Rückennummer kann je Team unterschiedlich sein.</div><div class="grid2" style="margin-top:9px"><input id="playerName" placeholder="Name"><input id="playerNumber" placeholder="Rückennummer"></div><button class="btn primary" id="addPlayer" style="width:100%;margin-top:8px">Spielerin anlegen</button><div id="playersList"></div></div>
+<div class="card"><h2>Team verwalten</h2><div id="teamEditor" class="small">Wähle ein Team aus.</div></div>
+</section>
+<section id="match">
+<div class="card"><h2>Neues Spiel anlegen</h2><label>Team<select id="matchTeam"></select></label><div class="grid2" style="margin-top:8px"><label>Gegner<input id="opponent" placeholder="Gegner"></label><label>Datum<input type="date" id="matchDate"></label></div><label style="margin-top:8px">Spielmodus<select id="bestOf"><option value="3">Best of 3</option><option value="5" selected>Best of 5</option></select></label><button class="btn primary" id="startMatch" style="width:100%;margin-top:10px">Spiel starten</button></div>
+<div class="card"><h2>Aktuelles Spiel</h2><div id="matchSummary" class="small">Kein Spiel ausgewählt.</div><button class="btn" id="openLive" style="width:100%;margin-top:9px">Zur Live-Erfassung</button></div>
+</section>
+<section id="live">
+<div class="card"><div class="row"><div><b id="liveTitle">Kein Spiel</b><div class="small" id="liveSub"></div></div><span class="tag" id="setLabel">Satz –</span></div><div class="grid3" style="align-items:center;margin:10px 0"><div class="center"><div class="small" id="teamLabel">Wir</div><div class="score" id="scoreUs">0</div></div><div class="center muted">:</div><div class="center"><div class="small" id="opponentLabel">Gegner</div><div class="score" id="scoreOpp">0</div></div></div><div class="grid2"><button class="btn" id="addUs">+ Punkt für uns</button><button class="btn" id="addOpp">+ Punkt Gegner</button></div></div>
+<div class="card"><div class="row"><h2>1 · Spielerin</h2><span class="small" id="selectedName">Keine Auswahl</span></div><div class="playergrid" id="livePlayers"></div></div>
+<div class="card"><h2>2 · Aktion</h2><div class="actions" id="actions"></div></div>
+<div class="card"><h2>3 · Ergebnis und Qualität</h2><div class="notice" id="actionHint">Spielerin und Aktion auswählen.</div><div class="results" id="results" style="margin-top:8px"></div><label style="margin-top:9px">Qualitätsstufe<select id="quality"><option value="">Keine Bewertung</option><option value="0">0 – Fehler / nicht verwertbar</option><option value="1">1 – Schwach</option><option value="2">2 – Gut / spielbar</option><option value="3">3 – Perfekt / optimal</option></select></label><label style="margin-top:8px">Notiz (optional)<input id="eventNote" placeholder="Zusätzliche Beobachtung"></label></div>
+<div class="card"><h2>Aufstellung und Wechsel</h2><div class="notice">Feldpositionen aus Sicht des eigenen Teams: vorne 4–3–2, hinten 5–6–1. Position antippen, um eine Spielerin zuzuordnen.</div><div id="court" class="court" style="margin-top:9px"></div><div class="grid2" style="margin-top:8px"><button class="btn" id="rotate">Rotation im Uhrzeigersinn</button><button class="btn" id="clearLineup">Aufstellung leeren</button></div><label style="margin-top:9px">Einwechselspielerin<select id="subIn"></select></label><label style="margin-top:8px">Auszuwechselnde Position<select id="subPosition"></select></label><button class="btn" id="substitute" style="width:100%;margin-top:8px">Wechsel dokumentieren</button><div class="small" id="lineupInfo" style="margin-top:7px"></div></div>
+<div class="card"><h2>Satzverwaltung</h2><div class="grid2"><button class="btn" id="prevSet">← Satz zurück</button><button class="btn" id="nextSet">Nächster Satz →</button></div><button class="btn" id="closeSet" style="width:100%;margin-top:8px">Satz abschließen</button><div class="small" id="setInfo" style="margin-top:7px"></div></div>
+<div class="card"><div class="row"><h2>Letzte Aktionen</h2><button class="btn" id="undo">Rückgängig</button></div><div id="recent" class="small"></div></div>
+</section>
+<section id="stats">
+<div class="card"><h2>Auswertungsbereich</h2><label>Ebene<select id="scope"><option value="game">Einzelnes Spiel</option><option value="team">Gesamtes Team</option><option value="player">Gesamtstatistik einer Spielerin (alle Teams)</option></select></label><label style="margin-top:8px">Spiel<select id="statsGame"></select></label><label style="margin-top:8px">Team<select id="statsTeam"></select></label><label style="margin-top:8px">Spielerin<select id="statsPlayer"></select></label><div class="notice" id="scopeNote" style="margin-top:8px"></div><div class="metrics" id="metrics" style="margin-top:9px"></div></div>
+<div class="card"><h2>Team-/Spielerinnenwerte nach Aktion</h2><div class="tablewrap"><table><thead><tr><th>Aktion</th><th>Anzahl</th><th>Erfolge</th><th>Fehler</th><th>Quote</th></tr></thead><tbody id="actionTable"></tbody></table></div><p class="small">Erfolgsquote = positive Ergebnisse einschließlich direkter Punkte geteilt durch alle erfassten Aktionen. Neutrale Aktionen zählen zum Nenner.</p></div>
+<div class="card"><h2>Spielerinnenvergleich</h2><div class="tablewrap"><table><thead><tr><th>Spielerin</th><th>Aktionen</th><th>Punkte</th><th>Fehler</th><th>Quote</th></tr></thead><tbody id="compareTable"></tbody></table></div></div>
+<div class="card"><h2>Qualitätsbewertung</h2><div id="qualitySummary" class="small"></div></div>
+<div class="card"><h2>Satzverlauf</h2><div id="setSummary" class="small"></div></div>
+</section>
+<section id="history">
+<div class="card"><h2>Gespeicherte Spiele</h2><div id="historyList"></div></div>
+<div class="card"><h2>Export und Datensicherung</h2><div class="notice">XML enthält Team, Spielerinnen-IDs, Aufstellungen, Wechsel, Sätze und einzelne Aktionen. JSON sichert zusätzlich die gesamte Team- und Spielerinnen-Datenbank.</div><button class="btn primary" id="exportGame" style="width:100%;margin-top:9px">Aktuelles Spiel als XML</button><button class="btn" id="exportTeam" style="width:100%;margin-top:7px">Team – alle Spiele als XML</button><button class="btn" id="exportAll" style="width:100%;margin-top:7px">Alle Teams und Spiele als XML</button><button class="btn" id="exportCsv" style="width:100%;margin-top:7px">Spielaktionen als CSV</button><button class="btn" id="backup" style="width:100%;margin-top:7px">Datensicherung als JSON</button><label class="btn" style="text-align:center;margin-top:7px">JSON-Sicherung wiederherstellen<input type="file" id="restore" accept=".json" style="display:none"></label></div>
+</section>
+</main><div id="toast"></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),today=()=>new Date().toISOString().slice(0,10);
+const cats=[['reception','Annahme'],['attack','Angriff'],['block','Block'],['defense','Defense'],['service','Service'],['setting','Zuspiel'],['badplay','Bad Play']];
+let db={teams:[],players:[],matches:[]},current=null,teamEdit=null,chosen=null,chosenAction=null;
+const defaults={reception:['Perfekt','Gut','Eingeschränkt','Schlecht'],attack:['Direkter Punkt','Gegnerische Abwehr','Angriff unter Druck','Ins Aus','Ins Netz','Abgewehrt'],block:['Blockpunkt','Blockberührung','Ohne Wirkung','Blockfehler'],defense:['Erfolgreich abgewehrt','Eingeschränkte Anschlussmöglichkeit','Nicht erreicht','Defensefehler'],service:['Ass','Aufschlag mit Druck','Aufschlag im Spiel','Servicefehler'],setting:['Perfekt','Gut','Eingeschränkt','Zuspiel-Fehler'],badplay:['Kommunikationsfehler','Stellungsfehler','Abstimmungsfehler','Regelverstoß','Sonstiger Fehler']};
+const outcomes=[['point','Punkt für uns'],['error','Fehler / Punkt Gegner'],['positive','Erfolgreich'],['neutral','Neutral']];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',2600)}
+function save(){try{localStorage.setItem('volleyball_tracker_data',JSON.stringify(db));$('saveState').textContent='Gespeichert';}catch(e){$('saveState').textContent='Speicherfehler';toast('Lokaler Speicher ist voll oder nicht verfügbar. Exportiere eine Sicherung.');}}
+function load(){try{let d=JSON.parse(localStorage.getItem('volleyball_tracker_data'));if(d&&Array.isArray(d.teams)&&Array.isArray(d.players)&&Array.isArray(d.matches))db=d;}catch(e){}}
+function team(id){return db.teams.find(t=>t.id===id)}function player(id){return db.players.find(p=>p.id===id)}function game(){return db.matches.find(m=>m.id===current)}function setOf(m){return m?.sets.find(s=>s.number===m.currentSet)}function roster(m){return m.roster||[]}function pname(m,id){return roster(m).find(p=>p.playerId===id)?.name||player(id)?.name||'Unbekannt'}
+function download(name,data,type){let u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+function showPage(p){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));document.querySelectorAll('main section').forEach(s=>s.classList.toggle('active',s.id===p));if(p==='teams')renderTeams();if(p==='match')renderMatchSummary();if(p==='live')renderLive();if(p==='stats')renderStats();if(p==='history')renderHistory()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
+function renderTeams(){
+ $('teamList').innerHTML=db.teams.map(t=>`<div class="listitem row"><div><b>${esc(t.name)}</b><div class="small">${t.players.length} Spielerinnen</div></div><button class="btn" data-edit="${t.id}">Verwalten</button></div>`).join('')||'<p class="small">Noch keine Teams erstellt.</p>';
+ $('playersList').innerHTML=db.players.map(p=>`<div class="listitem row"><span>${esc(p.name)} · #${esc(p.number)}</span><span class="tag">${db.teams.filter(t=>t.players.includes(p.id)).length} Teams</span></div>`).join('')||'<p class="small">Noch keine Spielerinnen angelegt.</p>';
+ document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{teamEdit=b.dataset.edit;renderEditor()});
+ $('matchTeam').innerHTML=db.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')||'<option value="">Zuerst Team erstellen</option>';
+ $('statsTeam').innerHTML=db.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+ $('statsPlayer').innerHTML=db.players.map(p=>`<option value="${p.id}">${esc(p.name)} (#${esc(p.number)})</option>`).join('');
+}
+function renderEditor(){let t=team(teamEdit);if(!t){$('teamEditor').textContent='Wähle ein Team aus.';return}
+ $('teamEditor').innerHTML=`<label>Teamname<input id="rename" value="${esc(t.name)}"></label><button class="btn" id="saveTeamName" style="margin-top:7px">Teamnamen speichern</button><h3 style="margin-top:13px">Kader</h3><div id="members">${t.players.map(id=>{let p=player(id);return p?`<div class="listitem row"><span>${esc(p.name)} · #${esc(p.number)}</span><button class="btn" data-unassign="${id}">Entfernen</button></div>`:''}).join('')||'<p class="small">Noch keine Spielerinnen zugeordnet.</p>'}</div><label style="margin-top:10px">Spielerin hinzufügen<select id="assign">${db.players.filter(p=>!t.players.includes(p.id)).map(p=>`<option value="${p.id}">${esc(p.name)} (#${esc(p.number)})</option>`).join('')}</select></label><button class="btn primary" id="assignBtn" style="width:100%;margin-top:7px">Dem Team zuordnen</button><button class="btn danger" id="deleteTeam" style="width:100%;margin-top:10px">Team löschen</button>`;
+ $('saveTeamName').onclick=()=>{t.name=$('rename').value.trim()||t.name;save();renderTeams()};$('assignBtn').onclick=()=>{let id=$('assign').value;if(id&&!t.players.includes(id)){t.players.push(id);save();renderTeams()}};document.querySelectorAll('[data-unassign]').forEach(b=>b.onclick=()=>{if(confirm('Aus diesem Team entfernen? Bisherige Spieldaten bleiben erhalten.')){t.players=t.players.filter(id=>id!==b.dataset.unassign);save();renderTeams()}});$('deleteTeam').onclick=()=>{if(confirm('Team löschen? Gespeicherte Spiele bleiben erhalten.')){db.teams=db.teams.filter(x=>x.id!==t.id);teamEdit=null;save();renderTeams()}};
+}
+$('addTeam').onclick=()=>{let n=$('teamName').value.trim();if(!n)return toast('Teamnamen eingeben.');db.teams.push({id:uid(),name:n,players:[]});$('teamName').value='';save();renderTeams();toast('Team erstellt.')};
+$('addPlayer').onclick=()=>{let n=$('playerName').value.trim(),no=$('playerNumber').value.trim();if(!n||!no)return toast('Name und Rückennummer eingeben.');db.players.push({id:uid(),name:n,number:no});$('playerName').value='';$('playerNumber').value='';save();renderTeams();toast('Spielerin angelegt.')};
+$('matchDate').value=today();
+$('startMatch').onclick=()=>{let t=team($('matchTeam').value),opp=$('opponent').value.trim();if(!t||!opp)return toast('Team und Gegner auswählen.');if(!t.players.length)return toast('Team hat noch keinen Kader.');let m={id:uid(),teamId:t.id,team:t.name,opponent:opp,date:$('matchDate').value||today(),bestOf:+$('bestOf').value,currentSet:1,roster:t.players.map(id=>({...player(id),playerId:id})),events:[],sets:[{number:1,us:0,opp:0,closed:false}],lineups:{},substitutions:[]};db.matches.push(m);current=m.id;chosen=null;chosenAction=null;save();showPage('live')};
+$('openLive').onclick=()=>game()?showPage('live'):toast('Zuerst ein Spiel anlegen.');
+function renderMatchSummary(){let m=game();$('matchSummary').textContent=m?`${m.team} – ${m.opponent} · ${m.date} · ${m.events.length} Aktionen`:'Kein Spiel ausgewählt.'}
+function ensureSet(m,n){let s=m.sets.find(x=>x.number===n);if(!s){s={number:n,us:0,opp:0,closed:false};m.sets.push(s)}return s}
+function renderLive(){
+ let m=game();if(!m){$('liveTitle').textContent='Kein Spiel ausgewählt';return}let s=setOf(m);
+ $('liveTitle').textContent=m.team+' – '+m.opponent;$('liveSub').textContent=m.date+' · '+m.events.length+' Aktionen';$('setLabel').textContent='Satz '+m.currentSet;$('teamLabel').textContent=m.team;$('opponentLabel').textContent=m.opponent;$('scoreUs').textContent=s.us;$('scoreOpp').textContent=s.opp;$('setInfo').textContent=s.closed?'Satz abgeschlossen':'Satz läuft';
+ $('livePlayers').innerHTML=m.roster.map(p=>`<button class="player ${chosen===p.playerId?'selected':''}" data-player="${p.playerId}"><strong>#${esc(p.number)}</strong><span>${esc(p.name)}</span></button>`).join('');
+ document.querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{chosen=b.dataset.player;renderLive()});$('selectedName').textContent=chosen?pname(m,chosen):'Keine Auswahl';
+ $('actions').innerHTML=cats.map(c=>`<button class="action ${chosenAction===c[0]?'selected':''}" data-action="${c[0]}">${c[1]}</button>`).join('');
+ document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{chosenAction=b.dataset.action;renderLive()});
+ $('actionHint').textContent=chosen&&chosenAction?`${pname(m,chosen)} · ${cats.find(c=>c[0]===chosenAction)[1]}`:'Spielerin und Aktion auswählen.';
+ $('results').innerHTML=outcomes.map(o=>`<button class="${o[0]==='point'?'positive':o[0]==='error'?'negative':''}" data-result="${o[0]}">${o[1]}</button>`).join('');
+ document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>record(b.dataset.result));
+ renderCourt(m);renderRecent(m);
+}
+function record(result){let m=game();if(!m||!chosen||!chosenAction)return toast('Spielerin und Aktion auswählen.');let s=setOf(m);if(s.closed)return toast('Satz abgeschlossen.');let e={id:uid(),set:m.currentSet,playerId:chosen,category:chosenAction,result,quality:$('quality').value===''?null:+$('quality').value,detail:$('eventNote').value.trim(),time:new Date().toISOString(),before:{us:s.us,opp:s.opp}};if(result==='point')s.us++;if(result==='error')s.opp++;e.after={us:s.us,opp:s.opp};m.events.push(e);$('quality').value='';$('eventNote').value='';save();renderLive()}
+function manual(who){let m=game();if(!m)return;let s=setOf(m);if(s.closed)return toast('Satz abgeschlossen.');let before={us:s.us,opp:s.opp};s[who]++;m.events.push({id:uid(),set:m.currentSet,playerId:null,category:'manual',result:who==='us'?'point':'error',detail:'Manuelle Punktebuchung',time:new Date().toISOString(),before,after:{us:s.us,opp:s.opp}});save();renderLive()}
+$('addUs').onclick=()=>manual('us');$('addOpp').onclick=()=>manual('opp');
+function renderRecent(m){$('recent').innerHTML=m.events.slice(-8).reverse().map(e=>`<div class="listitem row"><span><b>${e.playerId?esc(pname(m,e.playerId)):'Manuelle Buchung'}</b><br><span class="small">${esc(cats.find(c=>c[0]===e.category)?.[1]||'Punkt')} · ${esc(e.detail||e.result)}</span></span><span class="tag">${e.result==='point'?'+1 Team':e.result==='error'?'+1 Gegner':e.result}</span></div>`).join('')||'Noch keine Aktionen.'}
+$('undo').onclick=()=>{let m=game();if(!m?.events.length)return toast('Keine Aktion vorhanden.');let e=m.events.pop(),s=ensureSet(m,e.set);if(e.result==='point')s.us=Math.max(0,s.us-1);if(e.result==='error')s.opp=Math.max(0,s.opp-1);save();renderLive();toast('Letzte Aktion entfernt.')};
+$('nextSet').onclick=()=>{let m=game();if(!m)return;if(m.currentSet>=m.bestOf)return toast('Maximale Satzanzahl erreicht.');m.currentSet++;ensureSet(m,m.currentSet);chosen=null;chosenAction=null;save();renderLive()};
+$('prevSet').onclick=()=>{let m=game();if(m&&m.currentSet>1){m.currentSet--;chosen=null;chosenAction=null;renderLive()}};
+$('closeSet').onclick=()=>{let m=game();if(!m)return;let s=setOf(m);if(s.us===s.opp)return toast('Bei Gleichstand nicht abschließbar.');s.closed=true;save();renderLive();toast('Satz abgeschlossen.')};
+const positions=['4','3','2','5','6','1'];
+function renderCourt(m){let l=m.lineups[m.currentSet]||{};$('court').innerHTML=positions.map(pos=>{let p=m.roster.find(x=>x.playerId===l[pos]);return `<button data-pos="${pos}"><span class="small">Pos. ${pos}</span><strong>${p?'#'+esc(p.number):'+'}</strong>${p?esc(p.name):'Zuweisen'}</button>`}).join('');
+ document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{let pos=b.dataset.pos,active=l[pos],available=m.roster.filter(p=>p.playerId!==active);let list=available.map((p,i)=>`${i+1}: #${p.number} ${p.name}`).join('\n');let v=prompt(`Spielerin für Position ${pos} wählen:\n${list}\n0: Leeren`);if(v===null)return;if(v==='0')delete l[pos];else{let p=available[Number(v)-1];if(!p)return toast('Ungültige Auswahl.');Object.keys(l).forEach(k=>{if(l[k]===p.playerId)delete l[k]});l[pos]=p.playerId}m.lineups[m.currentSet]=l;save();renderCourt(m)});
+ $('subIn').innerHTML='<option value="">Einwechselspielerin</option>'+m.roster.filter(p=>!Object.values(l).includes(p.playerId)).map(p=>`<option value="${p.playerId}">#${esc(p.number)} ${esc(p.name)}</option>`).join('');
+ $('subPosition').innerHTML='<option value="">Position auswählen</option>'+positions.filter(p=>l[p]).map(p=>`<option value="${p}">Position ${p} · ${esc(pname(m,l[p]))}</option>`).join('');
+ $('lineupInfo').textContent=Object.keys(l).length+' von 6 Positionen besetzt.'}
+$('rotate').onclick=()=>{let m=game();if(!m)return;let l=m.lineups[m.currentSet]||{},old={...l},order=['1','6','5','4','3','2'];order.forEach((p,i)=>{let dest=order[(i+1)%6];if(old[p])l[dest]=old[p];else delete l[dest]});m.lineups[m.currentSet]=l;save();renderCourt(m)};
+$('clearLineup').onclick=()=>{let m=game();if(m){m.lineups[m.currentSet]={};save();renderCourt(m)}};
+$('substitute').onclick=()=>{let m=game(),id=$('subIn').value,pos=$('subPosition').value;if(!m||!id||!pos)return toast('Einwechselspielerin und Position wählen.');let l=m.lineups[m.currentSet]||{},out=l[pos];l[pos]=id;m.substitutions.push({set:m.currentSet,position:pos,out,in:id,time:new Date().toISOString()});save();renderCourt(m);toast('Wechsel dokumentiert.')};
+function allEvents(ms){return ms.flatMap(m=>m.events.filter(e=>cats.some(c=>c[0]===e.category)).map(e=>({...e,match:m,playerName:e.playerId?pname(m,e.playerId):''})))}
+function renderStats(){let scope=$('scope').value;let matches=db.matches;$('statsGame').innerHTML=matches.map(m=>`<option value="${m.id}">${esc(m.date)} · ${esc(m.team)} – ${esc(m.opponent)}</option>`).join('');$('statsTeam').innerHTML=db.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');$('statsPlayer').innerHTML=db.players.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+ $('statsGame').classList.toggle('hidden',scope!=='game');$('statsTeam').classList.toggle('hidden',scope!=='team');$('statsPlayer').classList.toggle('hidden',scope!=='player');
+ if(!matches.length){$('metrics').textContent='Noch keine Spiele erfasst.';return}
+ if(scope==='game')$('statsGame').value=current||matches[matches.length-1].id;
+ let selected=scope==='game'?matches.filter(m=>m.id===$('statsGame').value):scope==='team'?matches.filter(m=>m.teamId===$('statsTeam').value):matches.filter(m=>m.roster.some(p=>p.playerId===$('statsPlayer').value));
+ let ev=allEvents(selected);if(scope==='player')ev=ev.filter(e=>e.playerId===$('statsPlayer').value);
+ let success=ev.filter(e=>['point','positive'].includes(e.result)).length,errors=ev.filter(e=>e.result==='error').length;
+ $('scopeNote').textContent=scope==='game'?'Auswertung für ein einzelnes Spiel.':scope==='team'?'Alle erfassten Spiele dieses Teams.':'Alle Einsätze dieser Spielerin über sämtliche Teams hinweg.';
+ $('metrics').innerHTML=[['Aktionen',ev.length],['Erfolge',success],['Fehler',errors],['Erfolgsquote',ev.length?Math.round(success/ev.length*100)+'%':'–']].map(x=>`<div class="metric"><span class="small">${x[0]}</span><strong>${x[1]}</strong></div>`).join('');
+ $('actionTable').innerHTML=cats.map(c=>{let a=ev.filter(e=>e.category===c[0]),s=a.filter(e=>['point','positive'].includes(e.result)).length,f=a.filter(e=>e.result==='error').length;return `<tr><td>${c[1]}</td><td>${a.length}</td><td>${s}</td><td>${f}</td><td>${a.length?Math.round(s/a.length*100)+'%':'–'}</td></tr>`}).join('');
+ let roster=scope==='player'?db.players.filter(p=>p.id===$('statsPlayer').value):scope==='team'?db.players.filter(p=>team($('statsTeam').value)?.players.includes(p.id)):selected.flatMap(m=>m.roster).filter((p,i,a)=>a.findIndex(x=>x.playerId===p.playerId)===i);
+ $('compareTable').innerHTML=roster.map(p=>{let a=ev.filter(e=>e.playerId===p.id),s=a.filter(e=>['point','positive'].includes(e.result)).length;return `<tr><td>${esc(p.name)}</td><td>${a.length}</td><td>${a.filter(e=>e.result==='point').length}</td><td>${a.filter(e=>e.result==='error').length}</td><td>${a.length?Math.round(s/a.length*100)+'%':'–'}</td></tr>`}).join('')||'<tr><td colspan="5">Keine Daten</td></tr>';
+ let qs=ev.filter(e=>e.quality!==null);$('qualitySummary').innerHTML=qs.length?`Bewertete Aktionen: ${qs.length}<br>Durchschnitt: <b>${(qs.reduce((s,e)=>s+e.quality,0)/qs.length).toFixed(2)} / 3</b><br>`+[0,1,2,3].map(q=>`Stufe ${q}: ${qs.filter(e=>e.quality===q).length}`).join('<br>'):'Noch keine Bewertungen.';
+ $('setSummary').innerHTML=selected.flatMap(m=>m.sets.map(s=>`<div class="listitem row"><span>${esc(m.team)} – ${esc(m.opponent)} · Satz ${s.number}</span><b>${s.us}:${s.opp}</b></div>`)).join('')||'Keine Satzdaten.'}
+['scope','statsGame','statsTeam','statsPlayer'].forEach(id=>$(id).onchange=renderStats);
+function renderHistory(){$('historyList').innerHTML=db.matches.slice().reverse().map(m=>`<div class="listitem"><div class="row"><span><b>${esc(m.team)} – ${esc(m.opponent)}</b><br><span class="small">${esc(m.date)} · ${m.events.length} Aktionen</span></span><button class="btn" data-open="${m.id}">Öffnen</button></div></div>`).join('')||'<p class="small">Noch keine Spiele.</p>';document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{current=b.dataset.open;showPage('live')})}
+function xml(m){let x=`<match id="${esc(m.id)}" teamId="${esc(m.teamId)}"><team>${esc(m.team)}</team><opponent>${esc(m.opponent)}</opponent><date>${esc(m.date)}</date><bestOf>${m.bestOf}</bestOf><sets>`;m.sets.forEach(s=>x+=`<set number="${s.number}" us="${s.us}" opponent="${s.opp}" closed="${s.closed}"/>`);x+='</sets><roster>';m.roster.forEach(p=>x+=`<player id="${esc(p.playerId)}" number="${esc(p.number)}">${esc(p.name)}</player>`);x+='</roster><lineups>';Object.entries(m.lineups).forEach(([sn,l])=>Object.entries(l).forEach(([pos,id])=>x+=`<position set="${sn}" position="${pos}" playerId="${esc(id)}"/>`));x+='</lineups><substitutions>';m.substitutions.forEach(s=>x+=`<substitution set="${s.set}" position="${s.position}" out="${esc(s.out)}" in="${esc(s.in)}" time="${esc(s.time)}"/>`);x+='</substitutions><events>';m.events.forEach(e=>x+=`<event id="${esc(e.id)}" set="${e.set}" playerId="${esc(e.playerId||'')}" category="${esc(e.category)}" result="${esc(e.result)}" quality="${e.quality??''}" detail="${esc(e.detail)}" time="${esc(e.time)}"><before us="${e.before.us}" opponent="${e.before.opp}"/><after us="${e.after.us}" opponent="${e.after.opp}"/></event>`);return x+'</events></match>'}
+const xmlWrap=(inner)=>'<?xml version="1.0" encoding="UTF-8"?><volleyballDatabase>'+inner+'</volleyballDatabase>';
+$('exportGame').onclick=()=>{let m=game();if(m)download('spiel_'+m.date+'.xml',xmlWrap(xml(m)),'application/xml');else toast('Kein Spiel ausgewählt.')};
+$('exportTeam').onclick=()=>{let t=team($('statsTeam').value)||team(game()?.teamId);if(!t)return toast('Team auswählen.');download('team_'+t.name+'.xml',xmlWrap(`<team id="${t.id}" name="${esc(t.name)}">${t.players.map(id=>`<playerRef id="${id}"/>`).join('')}${db.matches.filter(m=>m.teamId===t.id).map(xml).join('')}</team>`),'application/xml')};
+$('exportAll').onclick=()=>download('volleyball_alle_teams.xml',xmlWrap('<teams>'+db.teams.map(t=>`<team id="${t.id}" name="${esc(t.name)}">${t.players.map(id=>`<playerRef id="${id}"/>`).join('')}</team>`).join('')+'</teams><players>'+db.players.map(p=>`<player id="${p.id}" number="${esc(p.number)}">${esc(p.name)}</player>`).join('')+'</players>'+db.matches.map(xml).join('')),'application/xml');
+$('exportCsv').onclick=()=>{let m=game();if(!m)return toast('Spiel auswählen.');let rows=[['Team','Gegner','Datum','Satz','Spielerin','Spieler-ID','Kategorie','Ergebnis','Qualität','Notiz','Zeit']];m.events.forEach(e=>rows.push([m.team,m.opponent,m.date,e.set,e.playerId?pname(m,e.playerId):'Manuell',e.playerId||'',e.category,e.result,e.quality??'',e.detail,e.time]));download('volleyball.csv','\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv')};
+$('backup').onclick=()=>download('volleyball_backup.json',JSON.stringify(db,null,2),'application/json');
+$('restore').onchange=async e=>{try{let d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.teams)||!Array.isArray(d.players)||!Array.isArray(d.matches))throw 0;if(confirm('Aktuelle Daten vollständig ersetzen?')){db=d;current=null;save();showPage('teams');toast('Sicherung wiederhergestellt.')}}catch(err){toast('Ungültige Sicherungsdatei.')}e.target.value=''};
+load();renderTeams();renderMatchSummary();
+})();
+</script>
+</body></html>
