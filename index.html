@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -8,6 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <title>Volleyball Match Tracker</title>
+<!-- Version 2.2: Live-Layout, Moduswahl, Punktebuttons und Korrekturlogik -->
 <style>
 :root{
  color-scheme:dark;
@@ -213,6 +213,28 @@ th:first-child,td:first-child{text-align:left}
  #live button{padding:5px}
  #live .card{padding:5px}
 }
+/* V2.2: flexible Live-Ansicht; bei sehr kleinen Displays bleibt alles erreichbar. */
+body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
+#live.active{height:auto;min-height:100%;gap:5px}
+#live > :not(#stage){flex-shrink:0}
+#stage{min-height:210px;gap:5px}
+.court{min-height:145px}
+#stageButtons{grid-auto-rows:minmax(42px,1fr)}
+#live button{overflow-wrap:anywhere;white-space:normal;line-height:1.2}
+#live .score{line-height:1.1}
+#live h2{margin:0 0 3px}
+#feedback{min-height:20px;overflow-wrap:anywhere}
+.manualPoints button{min-height:48px;font-weight:700;padding:6px}
+.manualPoints span{display:block;font-size:11px;font-weight:400;margin-top:3px}
+.modeActive{background:#176b91!important;border:2px solid #8ce2ff!important;font-weight:700}
+.selection{display:inline-block;background:#176b91;border:1px solid #8ce2ff;color:white;border-radius:7px;padding:6px 9px;font-weight:700;overflow-wrap:anywhere}
+.selection.action{background:#59429a;border-color:#c5b5ff}
+.neutral{background:#294f80}
+#stageButtons.results{grid-template-columns:1fr}
+#stageButtons.results button{min-height:44px}
+#live .card .row{gap:4px}
+#live .card .row button{padding:5px 9px}
+@media(max-height:740px){body.liveMode header{display:none} #live .score{font-size:27px} #live .card{padding:5px} #live button{padding:5px} #stage{min-height:190px} .court{min-height:125px}}
 </style>
 </head>
 <body>
@@ -299,8 +321,9 @@ th:first-child,td:first-child{text-align:left}
   </button>
  </div>
  <div id="stage"></div>
- <div class="grid2">
-  <button class="green" onclick="manualPoint('us','Gegnerfehler')">
+ <div class="grid2 manualPoints">
+  <button class="green" onclick="manualPoint('us','Gegnerfehler')">Gegnerfehler<span>+1 Punkt für uns</span></button>
+  <button class="red" onclick="manualPoint('opp','Eigenfehler')">Eigenfehler<span>+1 Punkt für Gegner</span></button>
  </div>
  <div id="feedback">Bereit zur Erfassung</div>
  <button onclick="undo()">Letzte Aktion rückgängig</button>
@@ -420,12 +443,13 @@ let db={teams:[],players:[],matches:[]};
 let current=null,chosen=null,chosenAction=null;
 let page='teams',wakeLock=null;
 let lastTap=0;
-let captureMode =
-localStorage.getItem('volleyball_capture_mode') || 'simple';
+// Erfassungsmodus dauerhaft speichern; ungültige Altwerte abfangen.
+let captureMode = 'simple';
+try { if(localStorage.getItem('volleyball_capture_mode')==='advanced') captureMode='advanced'; } catch(e) {}
 
 function changeCaptureMode(mode){
  captureMode=mode;
- localStorage.setItem('volleyball_capture_mode',mode);
+ try { localStorage.setItem('volleyball_capture_mode',mode); } catch(e) { notify('Modus konnte nicht dauerhaft gespeichert werden.'); }
  chosen=null;
  chosenAction=null;
  renderLive();
@@ -441,6 +465,8 @@ function migrate(){
   m.events=m.events||[];
   m.lineups=m.lineups||{};
   m.substitutions=m.substitutions||[];
+  // Historische Aufstellungen ohne Startdaten sind nicht rekonstruierbar.
+  m.legacyRotationSets=m.legacyRotationSets||m.sets?.filter(s=>!m.initialLineups?.[s.number]&&m.events.some(e=>e.set===s.number)).map(s=>s.number)||[];
   m.initialServe=m.initialServe||{};
   m.initialLineups=m.initialLineups||{};
   m.controls=m.controls||[];
@@ -758,6 +784,7 @@ function saveLineup(){
   });
  }
  m.lineups[m.currentSet]=l;s.serve=serve;
+ chosen=null;chosenAction=null;
  save();closeModal();renderLive();
 }
 function rotateLineup(l){
@@ -804,6 +831,7 @@ function substitute(){
  m.substitutions.push(change);
  m.controls.push({...change,type:'substitution'});
  l[pos]=id;m.lineups[m.currentSet]=l;
+ chosen=null;chosenAction=null;
  save();closeModal();renderLive();
 }
 function bench(){
@@ -822,16 +850,19 @@ function chooseAction(cat){
  chosenAction=cat;renderLive();
 }
 function backStage(){
- if(chosenAction)chosenAction=null;
- else chosen=null;
+ // Im einfachen Modus gibt es keine Zwischenstufe.
+ if(captureMode==='advanced'&&chosenAction)chosenAction=null;
+ else {chosen=null;chosenAction=null;}
  renderLive();
 }
 function renderLive(){
  const m=game();if(!m)return;
- $('simpleMode').style.background =
- captureMode==='simple'?'#426c9c':'#294362';
-$('advancedMode').style.background =
- captureMode==='advanced'?'#426c9c':'#294362';
+ // Aktiven Modus dauerhaft sichtbar und barrierearm markieren.
+ ['simple','advanced'].forEach(mode=>{
+  const button=$(mode==='simple'?'simpleMode':'advancedMode');
+  button.classList.toggle('modeActive',captureMode===mode);
+  button.setAttribute('aria-pressed',String(captureMode===mode));
+ });
  const s=setOf(m),l=lineup(m);
  $('teamLabel').textContent=m.team;
  $('opponentLabel').textContent=m.opponent;
@@ -845,9 +876,13 @@ $('advancedMode').style.background =
  const lost=m.sets.filter(x=>x.closed&&x.opp>x.us).length;
  $('setScore').textContent=won+' : '+lost;
 
+ if(s.closed){
+  $('stage').innerHTML=`<div class="card center"><h2>Satz beendet</h2><p>${s.us} : ${s.opp}</p><button class="full green" onclick="nextSet()">Nächster Satz / Spielende</button></div>`;
+  return;
+ }
  if(!chosen){
   $('stage').innerHTML=`
-  <small>1 / 3 · Spielerin auswählen</small>
+  <small>1 / ${captureMode==='simple'?2:3} · Spielerin auswählen</small>
   <div class="court">
   ${positions.map(pos=>`
   <button class="${pos==='1'&&s.serve==='us'?'serving':''}"
@@ -864,7 +899,8 @@ $('advancedMode').style.background =
  }else if(!chosenAction){
   $('stage').innerHTML=`
   <div class="row between">
-  <small>2 / 3 · #${esc(numberOf(m,chosen))} ${esc(nameOf(m,chosen))}</small>
+  <small>2 / 3 · Aktion auswählen</small>
+   <span class="selection">#${esc(numberOf(m,chosen))} ${esc(nameOf(m,chosen))}</span>
   <button onclick="backStage()">Zurück</button></div>
   <div id="stageButtons">
   ${Object.entries(categories)
@@ -876,11 +912,13 @@ $('advancedMode').style.background =
  }else{
   $('stage').innerHTML=`
   <div class="row between">
-  <small>3 / 3 · #${esc(numberOf(m,chosen))} · ${categories[chosenAction]}</small>
+  <small>${captureMode==='simple'?'2 / 2':'3 / 3'} · Ergebnis auswählen</small>
+   <span class="selection">#${esc(numberOf(m,chosen))} ${esc(nameOf(m,chosen))}</span>
+   ${captureMode==='advanced'?`<span class="selection action">${esc(categories[chosenAction])}</span>`:''}
   <button onclick="backStage()">Zurück</button></div>
-  <div id="stageButtons">
+  <div id="stageButtons" class="results">
   ${ratings[chosenAction].map((r,i)=>
-   `<button class="${r[1]==='point'?'green':r[1]==='error'?'red':''}"
+   `<button class="${['point','positive'].includes(r[1])?'green':r[1]==='error'?'red':'neutral'}"
    onclick="record(${i})">${esc(r[0])}</button>`).join('')}
   </div>`;
  }
@@ -904,7 +942,7 @@ function record(i){
   detail:r[0],result:r[1],quality:r[2],
   time:new Date().toISOString()
  };
- const text='#'+numberOf(m,chosen)+' · '+r[0];
+ const text='#'+numberOf(m,chosen)+' · '+(chosenAction==='simple'?'':categories[chosenAction]+' · ')+r[0];
  appendEvent(m,e);
  chosen=null;chosenAction=null;
  renderLive();feedback(text+' gespeichert');
@@ -945,8 +983,10 @@ function checkSet(m,s){
  const target=s.number===m.bestOf?15:25;
  s.closed=Math.max(s.us,s.opp)>=target&&Math.abs(s.us-s.opp)>=2;
 }
-function replay(m){
+function replay(m,onlySet){
  m.sets.forEach(s=>{
+  if(onlySet!=null&&s.number!==onlySet)return;
+  const legacy=m.legacyRotationSets?.includes(s.number);
   let l=clone(m.initialLineups[s.number]||{});
   let serve=m.initialServe[s.number]||null;
   let us=0,opp=0,rally=1;
@@ -960,31 +1000,33 @@ function replay(m){
    const e=m.events[i];
    if(!e||e.set!==s.number)continue;
    e.rally=rally;e.before={us,opp};
-   e.serveBefore=serve;e.lineupBefore=clone(l);
+   if(!legacy){e.serveBefore=serve;e.lineupBefore=clone(l);}
    if(e.result==='point'){
     us++;rally++;
     if(serve==='opp')l=rotateLineup(l);
     serve='us';
    }
    if(e.result==='error'){opp++;rally++;serve='opp'}
-   e.after={us,opp};e.lineupAfter=clone(l);
+   e.after={us,opp};if(!legacy)e.lineupAfter=clone(l);
   }
   s.us=us;s.opp=opp;s.serve=serve;
-  m.lineups[s.number]=l;
+  if(!legacy)m.lineups[s.number]=l;
   checkSet(m,s);
  });
 }
 function removeEvent(id){
  const m=game(),i=m.events.findIndex(e=>e.id===id);
  if(i<0)return;
+ const affectedSet=m.events[i].set;
  m.events.splice(i,1);
  m.controls.forEach(c=>{if(c.at>i)c.at--});
  m.substitutions.forEach(c=>{if(c.at>i)c.at--});
- replay(m);save();renderLive();
+ replay(m,affectedSet);save();renderLive();
 }
 function undo(){
  const m=game(),e=m.events.at(-1);
  if(!e)return notify('Keine Aktion vorhanden.');
+ if(e.set!==m.currentSet)return notify('Letzte Aktion liegt in einem anderen Satz. Bitte Protokoll verwenden.');
  removeEvent(e.id);
  chosen=null;chosenAction=null;renderLive();
  feedback('Letzte Aktion rückgängig gemacht');
@@ -1038,7 +1080,7 @@ function saveEvent(id){
  e.result=$('logResult').value;
  e.quality=$('logQuality').value===''?null:Number($('logQuality').value);
  e.detail=$('logDetail').value;
- replay(m);save();renderLive();openLog();
+ replay(m,e.set);save();renderLive();openLog();
 }
 function matchMenu(){
  modal('Spielverwaltung',`
@@ -1051,6 +1093,7 @@ function matchMenu(){
  <button class="full" onclick="closeModal();showPage('stats')">Statistik öffnen</button>`);
 }
 function previousSet(){
+ chosen=null;chosenAction=null;
  const m=game();
  if(m.currentSet>1)m.currentSet--;
  save();closeModal();renderLive();
@@ -1061,6 +1104,7 @@ function nextSet(){
  const existing=m.sets.find(x=>x.number===m.currentSet+1);
  if(existing){
   m.currentSet++;
+  chosen=null;chosenAction=null;
   save();closeModal();renderLive();return;
  }
  const need=Math.ceil(m.bestOf/2);
@@ -1162,7 +1206,7 @@ function renderStats(){
  html+='</table></div></div>';
  const groups=new Map();
  all.filter(e=>['point','error'].includes(e.result)&&
- e.lineupBefore&&e.serveBefore).forEach(e=>{
+ e.lineupBefore&&e.serveBefore&&!e.match.legacyRotationSets?.includes(e.set)).forEach(e=>{
   const l=e.lineupBefore;
   const k=JSON.stringify(positions.map(pos=>l[pos]||''));
   if(!groups.has(k))groups.set(k,{
@@ -1217,7 +1261,7 @@ async function restore(event){
   const d=JSON.parse(await event.target.files[0].text());
   if(!Array.isArray(d.teams)||!Array.isArray(d.players)||
    !Array.isArray(d.matches))throw Error();
-  if(!confirm('Aktuelle Daten durch Sicherung ersetzen?'))return;
+  if(!confirm('Aktuelle Daten durch Sicherung ersetzen?')){event.target.value='';return;}
   db=d;migrate();current=db.currentMatch||null;
   save();showPage('teams');notify('Sicherung wiederhergestellt.');
  }catch(e){notify('Ungültige Sicherungsdatei.')}
