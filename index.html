@@ -287,10 +287,20 @@ th:first-child,td:first-child{text-align:left}
    <div><small id="opponentLabel">Gegner</small><div class="score" id="scoreOpp">0</div></div>
   </div>
  </div>
+ <!-- Umschaltung zwischen einfacher und erweiterter Erfassung -->
+ <div class="grid2">
+  <button id="simpleMode"
+   onclick="changeCaptureMode('simple')">
+   Einfach · 2 Klicks
+  </button>
+  <button id="advancedMode"
+   onclick="changeCaptureMode('advanced')">
+   Erweitert · 3 Klicks
+  </button>
+ </div>
  <div id="stage"></div>
  <div class="grid2">
-  <button class="green" onclick="manualPoint('us','Gegnerfehler')">Gegnerfehler +1</button>
-  <button class="red" onclick="manualPoint('opp','Gegnerpunkt')">Gegnerpunkt +1</button>
+  <button class="green" onclick="manualPoint('us','Gegnerfehler')">
  </div>
  <div id="feedback">Bereit zur Erfassung</div>
  <button onclick="undo()">Letzte Aktion rückgängig</button>
