@@ -365,6 +365,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
 const key='volleyball_tracker_data';
 const positions=['4','3','2','5','6','1'];
 const categories={
+ simple:'Allgemeine Erfassung',
  service:'Aufschlag',
  reception:'Annahme',
  attack:'Angriff',
@@ -812,7 +813,10 @@ function bench(){
  #${esc(p.number)} ${esc(p.name)}</button>`).join(''));
 }
 function choosePlayer(id){
- chosen=id;chosenAction=null;renderLive();
+ chosen=id;
+ chosenAction=
+  captureMode==='simple'?'simple':null;
+ renderLive();
 }
 function chooseAction(cat){
  chosenAction=cat;renderLive();
@@ -824,6 +828,10 @@ function backStage(){
 }
 function renderLive(){
  const m=game();if(!m)return;
+ $('simpleMode').style.background =
+ captureMode==='simple'?'#426c9c':'#294362';
+$('advancedMode').style.background =
+ captureMode==='advanced'?'#426c9c':'#294362';
  const s=setOf(m),l=lineup(m);
  $('teamLabel').textContent=m.team;
  $('opponentLabel').textContent=m.opponent;
@@ -859,8 +867,11 @@ function renderLive(){
   <small>2 / 3 · #${esc(numberOf(m,chosen))} ${esc(nameOf(m,chosen))}</small>
   <button onclick="backStage()">Zurück</button></div>
   <div id="stageButtons">
-  ${Object.entries(categories).map(([id,name])=>
-   `<button onclick="chooseAction('${id}')">${name}</button>`).join('')}
+  ${Object.entries(categories)
+ .filter(([id])=>id!=='simple')
+    .map(([id,name])=>
+   `<button onclick="chooseAction('${id}')">${name}</button>`)
+    .join('')}
   </div>`;
  }else{
   $('stage').innerHTML=`
