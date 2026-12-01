@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <title>Volleyball Match Tracker</title>
-<!-- Version 2.2: Live-Layout, Moduswahl, Punktebuttons und Korrekturlogik -->
+<!-- Version 2.2.2: Automatische Rotation mit sichtbarer Rückmeldung und Aufschlagkorrektur -->
 <style>
 :root{
  color-scheme:dark;
@@ -235,6 +235,7 @@ body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
 #live .card .row{gap:4px}
 #live .card .row button{padding:5px 9px}
 @media(max-height:740px){body.liveMode header{display:none} #live .score{font-size:27px} #live .card{padding:5px} #live button{padding:5px} #stage{min-height:190px} .court{min-height:125px}}
+.serveCorrection{font-size:10px;padding:3px 5px;margin-top:3px}
 </style>
 </head>
 <body>
@@ -305,7 +306,7 @@ body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
   </div>
   <div class="grid3 center">
    <div><small id="teamLabel">Wir</small><div class="score" id="scoreUs">0</div></div>
-   <div><small>Sätze</small><h2 id="setScore">0 : 0</h2><small id="serveLabel"></small></div>
+   <div><small>Sätze</small><h2 id="setScore">0 : 0</h2><small id="serveLabel"></small><button class="serveCorrection" onclick="correctServe()">Aufschlag ändern</button></div>
    <div><small id="opponentLabel">Gegner</small><div class="score" id="scoreOpp">0</div></div>
   </div>
  </div>
@@ -751,7 +752,7 @@ function setupLineup(){
  <div class="grid3">
  ${positions.map(pos=>`
  <label>Position ${pos}
- <select data-lineup="${pos}">
+ <select data-lineup="${pos}" onchange="refreshLineupOptions()">
  <option value="">Nicht besetzt</option>
  ${m.roster.map(p=>`<option value="${p.playerId}"
  ${l[pos]===p.playerId?'selected':''}>
@@ -765,6 +766,22 @@ function setupLineup(){
  <option value="opp" ${setOf(m).serve==='opp'?'selected':''}>Gegner</option>
  </select>
  <button class="full green" onclick="saveLineup()">Aufstellung speichern</button>`);
+ refreshLineupOptions();
+}
+// Aufstellung: Bereits vergebene Spielerinnen aus allen anderen
+// Positionslisten entfernen. Freigegebene Spielerinnen erneut anbieten.
+function refreshLineupOptions(){
+ const m=game();
+ const selects=[...document.querySelectorAll('[data-lineup]')];
+ const selected=selects.map(i=>i.value);
+ selects.forEach((select,index)=>{
+  const own=selected[index];
+  const occupied=new Set(selected.filter((id,j)=>j!==index&&id));
+  select.replaceChildren(new Option('Nicht besetzt',''));
+  m.roster.filter(p=>p.playerId===own||!occupied.has(p.playerId))
+   .forEach(p=>select.add(new Option('#'+p.number+' '+p.name,p.playerId)));
+  select.value=own;
+ });
 }
 function saveLineup(){
  const m=game(),s=setOf(m),l={};
@@ -787,12 +804,25 @@ function saveLineup(){
  chosen=null;chosenAction=null;
  save();closeModal();renderLive();
 }
+// Reguläre Rotation im Uhrzeigersinn: 1 → 6 → 5 → 4 → 3 → 2 → 1.
 function rotateLineup(l){
  const order=['1','6','5','4','3','2'],out={};
  order.forEach((p,i)=>{
   if(l[p])out[order[(i+1)%6]]=l[p];
  });
  return out;
+}
+// Aufschlagrecht korrigieren, ohne eine Rotation auszulösen.
+function correctServe(){
+ const m=game(),s=setOf(m);
+ if(s.closed)return notify('Satz abgeschlossen.');
+ modal('Aufschlagrecht korrigieren',`<p>Wer hat aktuell Aufschlag? Die Aufstellung bleibt unverändert.</p><div class="grid2"><button onclick="setServe('us')">Wir</button><button onclick="setServe('opp')">Gegner</button></div>`);
+}
+function setServe(serve){
+ const m=game(),s=setOf(m);
+ if(!m.events.some(e=>e.set===s.number)&&!m.controls.some(c=>c.set===s.number))m.initialServe[s.number]=serve;
+ else m.controls.push({id:uid(),set:s.number,at:m.events.length,type:'serve',serve});
+ s.serve=serve;save();closeModal();renderLive();
 }
 function manualRotate(){
  const m=game();
@@ -943,32 +973,34 @@ function record(i){
   time:new Date().toISOString()
  };
  const text='#'+numberOf(m,chosen)+' · '+(chosenAction==='simple'?'':categories[chosenAction]+' · ')+r[0];
- appendEvent(m,e);
+ const rotated=appendEvent(m,e);
  chosen=null;chosenAction=null;
- renderLive();feedback(text+' gespeichert');
+ renderLive();feedback(text+' gespeichert'+(rotated?' · Rotation ↻':''));
 }
 function manualPoint(who,detail){
  if(Date.now()-lastTap<250)return;
  const m=game(),s=setOf(m);
  if(s.closed)return notify('Satz abgeschlossen.');
  lastTap=Date.now();
- appendEvent(m,{
+ const rotated=appendEvent(m,{
   id:uid(),set:m.currentSet,rally:nextRally(m),
   playerId:null,category:'manual',
   result:who==='us'?'point':'error',
   detail,quality:null,time:new Date().toISOString()
  });
  chosen=null;chosenAction=null;
- renderLive();feedback(detail+' gespeichert');
+ renderLive();feedback(detail+' gespeichert'+(rotated?' · Rotation ↻':''));
 }
 function appendEvent(m,e){
  const s=setOf(m);
  e.before={us:s.us,opp:s.opp};
  e.serveBefore=s.serve||null;
+ // Nur ein gewonnener Ballwechsel bei gegnerischem Aufschlag rotiert.
+ const rotated=e.result==='point'&&s.serve==='opp';
  e.lineupBefore=clone(lineup(m));
  if(e.result==='point'){
   s.us++;
-  if(s.serve==='opp')
+  if(rotated)
    m.lineups[m.currentSet]=rotateLineup(lineup(m));
   s.serve='us';
  }
@@ -978,6 +1010,7 @@ function appendEvent(m,e){
  m.events.push(e);
  checkSet(m,s);
  save();
+ return rotated;
 }
 function checkSet(m,s){
  const target=s.number===m.bestOf?15:25;
@@ -993,6 +1026,7 @@ function replay(m,onlySet){
   const apply=c=>{
    if(c.type==='lineup'){l=clone(c.lineup);serve=c.serve}
    if(c.type==='rotate')l=rotateLineup(l);
+   if(c.type==='serve')serve=c.serve;
    if(c.type==='substitution')l[c.position]=c.in;
   };
   for(let i=0;i<=m.events.length;i++){
