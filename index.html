@@ -416,6 +416,16 @@ let db={teams:[],players:[],matches:[]};
 let current=null,chosen=null,chosenAction=null;
 let page='teams',wakeLock=null;
 let lastTap=0;
+let captureMode =
+localStorage.getItem('volleyball_capture_mode') || 'simple';
+
+function changeCaptureMode(mode){
+ captureMode=mode;
+ localStorage.setItem('volleyball_capture_mode',mode);
+ chosen=null;
+ chosenAction=null;
+ renderLive();
+}
 
 function migrate(){
  db.teams.forEach(t=>{
