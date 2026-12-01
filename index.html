@@ -526,6 +526,11 @@ const team=id=>db.teams.find(t=>t.id===id);
 const player=id=>db.players.find(p=>p.id===id);
 const game=()=>db.matches.find(m=>m.id===current);
 const setOf=m=>m.sets.find(s=>s.number===m.currentSet);
+// Abbruchstatus bleibt unabhängig von der Punkte-Neuberechnung erhalten.
+const matchAborted=m=>Boolean(m.abortedAt);
+const setAborted=s=>Boolean(s.abortedAt);
+const setStatus=s=>setAborted(s)?'Abgebrochen':s.closed?'Beendet':'Offen';
+const matchStatus=m=>matchAborted(m)?'Abgebrochen':m.sets.filter(s=>s.closed&&!setAborted(s)&&s.us>s.opp).length>=Math.ceil(m.bestOf/2)||m.sets.filter(s=>s.closed&&!setAborted(s)&&s.opp>s.us).length>=Math.ceil(m.bestOf/2)?'Beendet':'Offen';
 const lineup=m=>m.lineups[m.currentSet]||{};
 const nameOf=(m,id)=>m.roster.find(p=>p.playerId===id)?.name||
  player(id)?.name||'Unbekannt';
@@ -747,6 +752,7 @@ function startMatch(){
 }
 
 function setupLineup(){
+ if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game(),l=lineup(m);
  modal('Aufstellung – Satz '+m.currentSet,`
  <div class="grid3">
@@ -784,6 +790,7 @@ function refreshLineupOptions(){
  });
 }
 function saveLineup(){
+ if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game(),s=setOf(m),l={};
  document.querySelectorAll('[data-lineup]').forEach(i=>{
   if(i.value)l[i.dataset.lineup]=i.value;
@@ -815,7 +822,7 @@ function rotateLineup(l){
 // Aufschlagrecht korrigieren, ohne eine Rotation auszulösen.
 function correctServe(){
  const m=game(),s=setOf(m);
- if(s.closed)return notify('Satz abgeschlossen.');
+ if(matchAborted(m)||s.closed)return notify('Satz abgeschlossen.');
  modal('Aufschlagrecht korrigieren',`<p>Wer hat aktuell Aufschlag? Die Aufstellung bleibt unverändert.</p><div class="grid2"><button onclick="setServe('us')">Wir</button><button onclick="setServe('opp')">Gegner</button></div>`);
 }
 function setServe(serve){
@@ -825,6 +832,7 @@ function setServe(serve){
  s.serve=serve;save();closeModal();renderLive();
 }
 function manualRotate(){
+ if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game();
  m.lineups[m.currentSet]=rotateLineup(lineup(m));
  m.controls.push({
@@ -833,6 +841,7 @@ function manualRotate(){
  save();closeModal();renderLive();
 }
 function substituteMenu(){
+ if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game(),l=lineup(m);
  modal('Spielerinnenwechsel',`
  <label>Position<select id="subPosition">
@@ -850,6 +859,7 @@ function substituteMenu(){
  <button class="full green" onclick="substitute()">Wechsel speichern</button>`);
 }
 function substitute(){
+ if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game(),pos=$('subPosition').value,id=$('subPlayer').value;
  if(!pos||!id)return notify('Position und Spielerin auswählen.');
  const l=lineup(m);
@@ -899,15 +909,21 @@ function renderLive(){
  $('scoreUs').textContent=s.us;
  $('scoreOpp').textContent=s.opp;
  $('setLabel').textContent='Satz '+m.currentSet+
- (s.closed?' · beendet':'');
+ (setAborted(s)?' · abgebrochen':s.closed?' · beendet':'')+(matchAborted(m)?' · Spiel abgebrochen':'');
  $('serveLabel').textContent=s.serve==='us'?'Aufschlag: Wir':
  s.serve==='opp'?'Aufschlag: Gegner':'Aufschlag offen';
- const won=m.sets.filter(x=>x.closed&&x.us>x.opp).length;
- const lost=m.sets.filter(x=>x.closed&&x.opp>x.us).length;
+ const won=m.sets.filter(x=>x.closed&&!setAborted(x)&&x.us>x.opp).length;
+ const lost=m.sets.filter(x=>x.closed&&!setAborted(x)&&x.opp>x.us).length;
  $('setScore').textContent=won+' : '+lost;
 
+ const locked=matchAborted(m)||s.closed;
+ document.querySelectorAll('.manualPoints button,.serveCorrection').forEach(b=>b.disabled=locked);
+ if(matchAborted(m)){
+  $('stage').innerHTML=`<div class="card center"><h2>Spiel abgebrochen</h2><p>Alle erfassten Daten bleiben erhalten.</p><button class="full" onclick="showPage('stats')">Statistik öffnen</button></div>`;
+  return;
+ }
  if(s.closed){
-  $('stage').innerHTML=`<div class="card center"><h2>Satz beendet</h2><p>${s.us} : ${s.opp}</p><button class="full green" onclick="nextSet()">Nächster Satz / Spielende</button></div>`;
+  $('stage').innerHTML=`<div class="card center"><h2>${setAborted(s)?'Satz abgebrochen':'Satz beendet'}</h2><p>${s.us} : ${s.opp}</p><button class="full green" onclick="nextSet()">Nächster Satz / Spielende</button></div>`;
   return;
  }
  if(!chosen){
@@ -962,7 +978,7 @@ function nextRally(m){
 function record(i){
  if(Date.now()-lastTap<250)return;
  const m=game(),s=setOf(m);
- if(s.closed)return notify('Satz abgeschlossen. Nächsten Satz starten.');
+ if(matchAborted(m)||s.closed)return notify('Satz abgeschlossen. Nächsten Satz starten.');
  if(!chosen||!chosenAction)return;
  lastTap=Date.now();
  const r=ratings[chosenAction][i];
@@ -980,7 +996,7 @@ function record(i){
 function manualPoint(who,detail){
  if(Date.now()-lastTap<250)return;
  const m=game(),s=setOf(m);
- if(s.closed)return notify('Satz abgeschlossen.');
+ if(matchAborted(m)||s.closed)return notify('Satz abgeschlossen.');
  lastTap=Date.now();
  const rotated=appendEvent(m,{
   id:uid(),set:m.currentSet,rally:nextRally(m),
@@ -1014,7 +1030,7 @@ function appendEvent(m,e){
 }
 function checkSet(m,s){
  const target=s.number===m.bestOf?15:25;
- s.closed=Math.max(s.us,s.opp)>=target&&Math.abs(s.us-s.opp)>=2;
+ s.closed=setAborted(s)||Math.max(s.us,s.opp)>=target&&Math.abs(s.us-s.opp)>=2;
 }
 function replay(m,onlySet){
  m.sets.forEach(s=>{
@@ -1116,7 +1132,24 @@ function saveEvent(id){
  e.detail=$('logDetail').value;
  replay(m,e.set);save();renderLive();openLog();
 }
+// Vorzeitiges Beenden ohne Löschung oder sportliche Satzwertung.
+function abortSet(){
+ const m=game(),s=setOf(m);
+ if(matchAborted(m)||s.closed)return notify('Satz bereits abgeschlossen.');
+ if(!confirm('Satz abbrechen? Der Spielstand bleibt erhalten, der Satz wird nicht gewertet.'))return;
+ s.abortedAt=new Date().toISOString();s.closed=true;
+ chosen=null;chosenAction=null;save();closeModal();renderLive();
+}
+function abortMatch(){
+ const m=game(),s=setOf(m);
+ if(matchStatus(m)!=='Offen')return notify('Spiel bereits abgeschlossen.');
+ if(!confirm('Gesamtes Spiel abbrechen? Alle bisherigen Daten bleiben erhalten.'))return;
+ m.abortedAt=new Date().toISOString();
+ if(!s.closed){s.abortedAt=m.abortedAt;s.closed=true;}
+ chosen=null;chosenAction=null;save();closeModal();renderLive();
+}
 function matchMenu(){
+ const m=game(),s=setOf(m);
  modal('Spielverwaltung',`
  <button class="full" onclick="setupLineup()">Aufstellung / Aufschlagrecht</button>
  <button class="full" onclick="substituteMenu()">Spielerinnenwechsel</button>
@@ -1124,7 +1157,9 @@ function matchMenu(){
  <button class="full" onclick="editMatchNumbers()">Trikotnummern dieses Spiels</button>
  <button class="full" onclick="previousSet()">Vorheriger Satz</button>
  <button class="full green" onclick="nextSet()">Nächster Satz</button>
- <button class="full" onclick="closeModal();showPage('stats')">Statistik öffnen</button>`);
+ <button class="full" onclick="closeModal();showPage('stats')">Statistik öffnen</button>
+ <button class="full red" ${s.closed||matchAborted(m)?'disabled':''} onclick="abortSet()">Satz abbrechen</button>
+ <button class="full red" ${matchStatus(m)!=='Offen'?'disabled':''} onclick="abortMatch()">Spiel abbrechen</button>`);
 }
 function previousSet(){
  chosen=null;chosenAction=null;
@@ -1134,6 +1169,7 @@ function previousSet(){
 }
 function nextSet(){
  const m=game(),s=setOf(m);
+ if(matchAborted(m))return notify('Spiel abgebrochen.');
  if(!s.closed)return notify('Der aktuelle Satz ist noch nicht beendet.');
  const existing=m.sets.find(x=>x.number===m.currentSet+1);
  if(existing){
@@ -1142,8 +1178,8 @@ function nextSet(){
   save();closeModal();renderLive();return;
  }
  const need=Math.ceil(m.bestOf/2);
- const won=m.sets.filter(x=>x.closed&&x.us>x.opp).length;
- const lost=m.sets.filter(x=>x.closed&&x.opp>x.us).length;
+ const won=m.sets.filter(x=>x.closed&&!setAborted(x)&&x.us>x.opp).length;
+ const lost=m.sets.filter(x=>x.closed&&!setAborted(x)&&x.opp>x.us).length;
  if(won>=need||lost>=need||m.currentSet>=m.bestOf)
   return notify('Spiel beendet.');
  m.currentSet++;
@@ -1266,16 +1302,38 @@ function renderStats(){
  html+='<div class="card"><h2>Satzverlauf</h2>'+
  matches.map(m=>`<div class="item">${esc(m.team)} – ${esc(m.opponent)}<br>
  ${m.sets.filter(s=>!$('statsSet').value||s.number===Number($('statsSet').value))
- .map(s=>`Satz ${s.number}: ${s.us}:${s.opp}`).join(' · ')}</div>`).join('')+'</div>';
+ .map(s=>`Satz ${s.number}: ${s.us}:${s.opp}${setAborted(s)?" (abgebrochen)":""}`).join(' · ')}</div>`).join('')+'</div>';
  $('statsOutput').innerHTML=html;
 }
 function renderHistory(){
  $('historyList').innerHTML=db.matches.slice().reverse().map(m=>`
  <div class="item">
  <b>${esc(m.team)} – ${esc(m.opponent)}</b><br>
- <small>${esc(m.date)} · ${m.events.length} Aktionen</small>
+ <small>${esc(m.date)} · ${m.events.length} Aktionen · ${matchStatus(m)}</small>
+ <div class="grid2">
  <button class="full" onclick="openGame('${m.id}')">Öffnen</button>
+ <button class="full red" onclick="deleteGame('${m.id}')">Löschen</button>
+ </div>
  </div>`).join('')||'Noch keine Spiele.';
+}
+// Version 2.2.4: Einzelne Spiele nach Sicherheitsabfrage löschen.
+// Mannschaften und Spielerinnen bleiben erhalten; Statistik nutzt db.matches.
+function deleteGame(id){
+ const m=db.matches.find(x=>x.id===id);
+ if(!m)return;
+ if(!confirm(`Spiel ${m.team} – ${m.opponent} (${m.date}) endgültig löschen? Alle zugehörigen Spielaktionen werden gelöscht.`))return;
+ const previous={matches:db.matches,current,chosen,chosenAction};
+ db.matches=db.matches.filter(x=>x.id!==id);
+ if(current===id){current=null;chosen=null;chosenAction=null;}
+ if(!save()){
+  db.matches=previous.matches;current=previous.current;
+  chosen=previous.chosen;chosenAction=previous.chosenAction;
+  db.currentMatch=current;
+  return;
+ }
+ renderHistory();
+ prepareStats();renderStats();
+ notify('Spiel gelöscht.');
 }
 function openGame(id){
  current=id;chosen=null;chosenAction=null;
@@ -1302,11 +1360,11 @@ async function restore(event){
  event.target.value='';
 }
 function xmlMatch(m){
- let x=`<match id="${esc(m.id)}" teamId="${esc(m.teamId)}">
+ let x=`<match id="${esc(m.id)}" teamId="${esc(m.teamId)}" status="${matchStatus(m)}" abortedAt="${esc(m.abortedAt)}">
  <team>${esc(m.team)}</team><opponent>${esc(m.opponent)}</opponent>
  <date>${esc(m.date)}</date><bestOf>${m.bestOf}</bestOf><sets>`;
  m.sets.forEach(s=>x+=`<set number="${s.number}" us="${s.us}"
- opponent="${s.opp}" closed="${s.closed}"/>`);
+ opponent="${s.opp}" closed="${s.closed}" status="${setStatus(s)}" abortedAt="${esc(s.abortedAt)}"/>`);
  x+='</sets><roster>';
  m.roster.forEach(p=>x+=`<player id="${esc(p.playerId)}"
  number="${esc(p.number)}">${esc(p.name)}</player>`);
@@ -1358,12 +1416,12 @@ function exportXML(scope){
 function exportCSV(){
  const m=game();if(!m)return notify('Spiel auswählen.');
  const rows=[['Team','Gegner','Datum','Satz','Ballwechsel','Spielerin',
- 'Spieler-ID','Nummer','Kategorie','Ergebnis','Qualität','Beschreibung','Zeit']];
+ 'Spieler-ID','Nummer','Kategorie','Ergebnis','Qualität','Beschreibung','Zeit','Spielstatus','Satzstatus']];
  m.events.forEach(e=>rows.push([
   m.team,m.opponent,m.date,e.set,e.rally,
   e.playerId?nameOf(m,e.playerId):'',e.playerId,
   e.playerId?numberOf(m,e.playerId):'',
-  e.category,e.result,e.quality,e.detail,e.time
+  e.category,e.result,e.quality,e.detail,e.time,matchStatus(m),setStatus(m.sets.find(s=>s.number===e.set))
  ]));
  const csv='\ufeff'+rows.map(r=>r.map(v=>
  '"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
