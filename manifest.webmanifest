@@ -1,19 +1,21 @@
 {
+  "id": "./",
   "name": "Volleyball Match Tracker",
-  "short_name": "Volley Tracker",
-  "description": "Volleyball-Spielstatistik für Teams und Spielerinnen",
+  "short_name": "Volleyball",
+  "description": "Live-Spielerfassung und Volleyball-Statistik",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#f2f5f8",
-  "theme_color": "#183b63",
+  "orientation": "portrait-primary",
+  "background_color": "#101d32",
+  "theme_color": "#101d32",
   "icons": [
     {
       "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
