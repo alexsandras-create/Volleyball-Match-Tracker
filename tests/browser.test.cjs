@@ -301,7 +301,8 @@ test('responsive layouts: every view fits width and live controls remain reachab
   }
   for(const viewport of sizes){
     const {page:p}=await session(t,viewport);
-    await check(p);await shot(p,'teams',viewport);
+    await check(p);await shot(p,'overview',viewport);
+    await nav(p,'teams');await check(p);await shot(p,'teams',viewport);
     await nav(p,'match');await check(p);await shot(p,'match',viewport);
     await start(p,{liberos:['p7']});
     await check(p);
@@ -320,4 +321,81 @@ test('responsive layouts: every view fits width and live controls remain reachab
     await nav(p,'stats');await check(p);assert.ok(await p.locator('.pointSource').isVisible());await shot(p,'stats',viewport);
     await nav(p,'history');await check(p);await shot(p,'export',viewport);
   }
+});
+
+test('design navigation: overview, dedicated sections, keyboard focus and direct mobile tabs', async t => {
+  const {page:p}=await session(t,{width:390,height:844});
+  assert.equal(await p.locator('section.active').getAttribute('id'),'overview');
+  assert.equal(await p.locator('#homeButton').getAttribute('aria-current'),'page');
+  assert.equal(await p.locator('nav button').count(),5);
+  assert.equal(await p.locator('nav .nav-detail:visible').count(),5);
+  const original=await snapshot(p);
+  for(const [tab,section] of [['teams','teams'],['match','match'],['stats','stats'],['history','history']]) {
+    await p.locator(`[data-page="${tab}"]`).tap();
+    assert.equal(await p.locator('section.active').count(),1);
+    assert.equal(await p.locator('section.active').getAttribute('id'),section);
+    assert.equal(await p.locator(`[data-page="${tab}"]`).getAttribute('aria-current'),'page');
+    assert.equal(await p.locator('nav .nav-detail:visible').count(),0);
+    assert.equal(await p.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  }
+  await p.locator('#homeButton').focus();
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('section.active').getAttribute('id'),'overview');
+  assert.deepEqual(await snapshot(p),original);
+  await p.locator('#overviewAction').tap();
+  assert.equal(await p.locator('section.active').getAttribute('id'),'match');
+  await start(p);
+  assert.equal(await p.locator('body').evaluate(el=>el.classList.contains('liveMode')),true);
+  for(const selector of ['nav button','.serveCorrection','#live .card .row button','.court button','.manualPoints button']) {
+    const heights=await p.locator(selector).evaluateAll(els=>els.map(e=>e.getBoundingClientRect().height));
+    assert.ok(heights.every(h=>h>=44),`Small live target: ${selector} ${heights}`);
+  }
+  await p.locator('#homeButton').tap();
+  assert.equal(await p.locator('section.active').getAttribute('id'),'overview');
+  assert.match(await p.locator('#overviewMatch').textContent(),/Testteam.*Testgegner/);
+  await p.locator('#overviewAction').tap();
+  assert.equal(await p.locator('section.active').getAttribute('id'),'live');
+  await score(p,0,0);
+});
+
+test('match role defaults and overrides with rotation-aware advanced actions', async t => {
+  const d=seed();d.players[0].role='setter';d.players[1].role='outside';d.players[6].role='libero';
+  d.teams[0].playerRoles={p1:'middle'};
+  const {page:p}=await session(t,{width:390,height:844},d);
+  await nav(p,'match');
+  await p.locator('#matchTeam').selectOption(teamId);
+  await p.locator('#opponent').fill('Testgegner');
+  assert.equal(await p.locator('[data-match-role="p1"]').inputValue(),'middle');
+  assert.equal(await p.locator('[data-match-role="p2"]').inputValue(),'outside');
+  assert.equal(await p.locator('[data-libero="p7"]').isChecked(),true);
+  await p.locator('[data-roster="p7"]').uncheck();
+  assert.equal(await p.locator('[data-libero="p7"]').isChecked(),false);
+  await p.locator('[data-roster="p7"]').check();
+  assert.equal(await p.locator('[data-libero="p7"]').isChecked(),true);
+  await p.locator('[data-match-role="p1"]').selectOption('setter');
+  await click(p,'Spiel starten');
+  for(const [pos,id] of Object.entries(startingLineup))await p.locator('[data-lineup="'+pos+'"]').selectOption(id);
+  await p.locator('#firstServe').selectOption('opp');
+  await click(p,'Aufstellung speichern');
+  const stored=await snapshot(p);
+  assert.equal(stored.players[0].role,'setter');
+  assert.equal(stored.teams[0].playerRoles.p1,'middle');
+  assert.equal(stored.matches.at(-1).roster[0].role,'setter');
+  await p.locator('#advancedMode').click();
+  await p.locator('[data-court-pos="1"]').click();
+  assert.deepEqual(await p.locator('#stageButtons .priority-action').allTextContents(),['Zuspiel','Abwehr']);
+  assert.equal(await p.locator('[data-action="service"]').count(),1);
+  assert.equal(await p.locator('[data-action="block"]').count(),0);
+  await click(p,'Zurück');
+  await p.locator('[data-court-pos="2"]').click();
+  assert.deepEqual(await p.locator('#stageButtons .priority-action').allTextContents(),['Annahme','Angriff']);
+  assert.equal(await p.locator('[data-action="service"]').count(),0);
+  assert.equal(await p.locator('[data-action="block"]').count(),1);
+  await click(p,'Angriff');await click(p,'Punkt');await score(p,1,0);
+  await p.locator('[data-court-pos="1"]').click();
+  assert.deepEqual(await p.locator('#stageButtons .priority-action').allTextContents(),['Aufschlag','Annahme']);
+  assert.equal(await p.locator('[data-action="block"]').count(),0);
+  await p.reload();await nav(p,'live');
+  await p.locator('[data-court-pos="1"]').click();
+  assert.deepEqual(await p.locator('#stageButtons .priority-action').allTextContents(),['Aufschlag','Annahme']);
 });

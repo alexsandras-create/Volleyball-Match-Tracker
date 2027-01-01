@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101d32">
+<meta name="theme-color" content="#f3f6f9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <title>Volleyball Match Tracker</title>
-<!-- Version 2.3: Libero-Erfassung, Punktursachen, responsives Layout und lokale Datensicherheit -->
+<!-- Version 2.5: Spielpositionen, rotationsabhängige Aktionsauswahl und neues Design -->
 <style>
 /* Original Match Tracker theme: navy arena, ice-blue selection, green/red outcomes.
    All layout and visual styling work offline, without external assets or fonts. */
@@ -604,45 +604,234 @@ dialog::backdrop { background: #07111bd9 }
 }
 @media (max-width:480px) { .pointSourceGrid { grid-template-columns:1fr } .pointErrorRatios { grid-template-columns:repeat(2,minmax(0,1fr)) } .pointErrorRatios > :last-child { grid-column:1/-1 } }
 @media (min-width:650px) { .pointErrorRatios { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+
+/* Product workspace: light administration and a focused dark live console. */
+:root {
+ color-scheme:light;
+ --bg:#f3f6f9; --surface:#fff; --panel:#fff; --raised:#e8f1f3;
+ --button:#fff; --line:#788ca2; --text:#14243a; --muted:#52647a;
+ --accent:#075e68; --accent-bg:#e2f1f1; --green:#166148; --red:#a33b49;
+ --positive:#166148; --negative:#a33b49; --gold:#925b13;
+ --libero-bg:#faeedb; --libero:#845016; --radius:16px;
+ --shadow:0 2px 6px #14243a08,0 12px 30px #14243a08;
+ --card-line:#d7e0e8; --divider:#dce4ec; --focus:#075e68;
+ --secondary-border:#788ca2; --secondary-bg:#fff; --primary:#075e68;
+}
+body.liveMode {
+ color-scheme:dark;
+ --bg:#101d2d; --surface:#17283b; --panel:#1b2c40; --raised:#22394c;
+ --button:#294254; --line:#71899c; --text:#f7fafc; --muted:#b9c9db;
+ --accent:#62d5d0; --accent-bg:#174951; --green:#166148; --red:#a33b49;
+ --positive:#8ce5b5; --negative:#ffb5c3; --gold:#f6d582;
+ --libero-bg:#744725; --libero:#ffd1a0; --radius:14px;
+ --card-line:#425970; --divider:#425970; --focus:#62d5d0;
+ --secondary-border:#71899c; --secondary-bg:#294254; --primary:#075e68;
+ --shadow:0 4px 16px #08111d35;
+}
+body { font-size:15px; line-height:1.5; }
+header {max-width:1180px;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:14px;}
+header h1 {font-size:clamp(17px,2.4vw,23px);line-height:1.12;}
+.brand {display:flex;align-items:center;gap:10px;background:transparent;border:0;padding:0;min-height:44px;text-align:left;color:var(--text);font:inherit;font-weight:780;letter-spacing:-.03em;}
+.brand-secondary {font-weight:550;}
+.brand-mark {flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--primary);color:#fff;}
+.brand-mark svg {width:27px;height:27px;}
+#saveState {background:var(--surface);border-color:var(--card-line);font-size:12px;padding:5px 9px;white-space:nowrap;}
+#saveState::before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:5px;vertical-align:1px;}
+.nav-container {position:sticky;top:0;z-index:4;background:var(--bg);width:100%;}
+nav {position:static;max-width:1180px;padding:6px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));gap:7px;background:transparent;}
+nav button {min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--surface);border:1px solid var(--card-line);border-radius:11px;color:var(--muted);font-size:14px;font-weight:700;line-height:1.2;padding:8px;}
+.nav-icon {display:grid;place-items:center;flex:none;width:24px;height:24px;}
+.nav-icon svg {width:21px;height:21px;}
+.nav-copy {display:flex;flex-direction:column;min-width:0;gap:4px;}
+.nav-label {color:inherit;}
+.nav-detail {display:none;font-size:12px;color:var(--muted);font-weight:500;line-height:1.35;}
+nav button.active {color:var(--accent);background:var(--accent-bg);border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);}
+.liveMode nav button.active {color:var(--text);}
+.overview-intro {display:none;}
+.overviewMode .nav-container {position:static;}
+.overviewMode .overview-intro {display:block;max-width:1180px;padding:20px max(12px,env(safe-area-inset-right)) 11px max(12px,env(safe-area-inset-left));margin:0 auto;}
+.overview-intro h2 {margin:0 0 5px;font-size:clamp(25px,4vw,38px);letter-spacing:-.05em;line-height:1.1;}
+.overview-intro p {margin:0;font-size:15px;}
+.overviewMode nav {gap:10px;}
+.overviewMode nav button {min-height:134px;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:12px;padding:18px;border-color:var(--line);box-shadow:var(--shadow);border-radius:15px;font-size:17px;color:var(--text);}
+.overviewMode nav .nav-icon {width:40px;height:40px;border-radius:11px;background:var(--accent-bg);color:var(--accent);}
+.overviewMode nav .nav-icon svg {width:23px;height:23px;}
+.overviewMode .nav-detail {display:block;}
+.overview-status {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+.overview-status h2 {margin:0 0 5px;}
+.overview-status p {margin:0;}
+.overview-status button {min-width:170px;}
+main {padding-top:16px;}
+.page-heading {grid-column:1/-1;margin:4px 0 17px;}
+.page-heading h2 {font-size:clamp(25px,3vw,34px);line-height:1.13;letter-spacing:-.045em;margin:0 0 4px;}
+.page-heading p {margin:0;font-size:14px;}
+.card {border-color:var(--card-line);padding:clamp(15px,3vw,24px);box-shadow:var(--shadow);}
+.card h2 {font-size:19px;margin-bottom:15px;letter-spacing:-.025em;}
+h3 {font-size:15px;}
+button,input,select {border-color:var(--secondary-border);}
+button {background:var(--secondary-bg);color:var(--text);font-weight:650;}
+button.primary,body:not(.liveMode) button.green {background:var(--primary);border-color:var(--primary);color:#fff;}
+button.red {background:var(--red);border-color:var(--red);color:#fff;}
+.liveMode button.green {background:var(--green);border-color:#79cb9f;color:#fff;}
+.liveMode button.red {background:var(--red);border-color:#ec9daa;color:#fff;}
+button.neutral {background:#294c73;border-color:#94b3d1;color:#fff;}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible {outline-color:var(--focus);outline-offset:3px;}
+input::placeholder {color:var(--muted);}
+label {font-size:14px;font-weight:650;}
+.form-action {align-self:end;margin-bottom:10px;}
+.item {border-color:var(--divider);}
+.item.row > button {min-height:44px;}
+.libero-label {color:var(--libero);font-size:12px;}
+.liberoBadge {color:#fff1df;}
+#statsOutput > .card > .grid3 > div,.pointMetric,.metric {background:var(--bg);border-color:var(--card-line);}
+.pointSourceBar,.pointBar {border-color:var(--secondary-border);}
+body:not(.liveMode) .pointSegment.earned,body:not(.liveMode) .pointSegment.own,body:not(.liveMode) .pointDot.earned {background:#166148;}
+body:not(.liveMode) .pointSegment.opponent-error,body:not(.liveMode) .pointDot.opponent-error {background:#2373a6;}
+body:not(.liveMode) .pointSegment.own-error,body:not(.liveMode) .pointDot.own-error {background:#a33b49;}
+body:not(.liveMode) .pointSegment.opponent,body:not(.liveMode) .pointDot.opponent {background:#7353a3;}
+body:not(.liveMode) .pointSegment.unknown,body:not(.liveMode) .pointDot.unknown {background:#637489;}
+th,td {border-color:var(--divider);}
+th {background:var(--bg);}
+body:not(.liveMode) tbody tr:nth-child(even) td {background:#f4f7fa;}
+dialog {border-color:var(--secondary-border);box-shadow:0 20px 70px #08111d44;}
+dialog::backdrop {background:#101d2d9c;}
+#toast {background:#14243a;color:white;border-color:#52647a;}
+#live .card {border-color:var(--card-line);padding:8px;}
+#live .card .row button,.serveCorrection,#stage > .row > button {min-height:44px;}
+#live .card .row button {font-size:12px;}
+#live .card > .grid3 > div:first-child,#live .card > .grid3 > div:last-child {background:#122236;}
+#live .card .score {letter-spacing:-.045em;}
+#live .card h2 {margin:0;}
+#live .score {font-variant-numeric:tabular-nums;}
+#teamLabel,#opponentLabel {font-size:12px;}
+#serveLabel {font-size:12px;}
+.serveCorrection {font-size:11px;}
+#live .court {background:#234650;border-color:#a1bbc8;border-top-color:#cfe4eb;}
+#live .court button {background:#173449;border-color:#7c9aad;}
+#live .court button.libero-active,#live .court button.libero {background:var(--libero-bg);border-color:var(--libero);}
+#live .court button.serving {border-color:var(--gold);}
+.court small,.court button small:first-child {color:#d2e6ef;}
+#stage > small,.longPressHint {font-size:12px;}
+.manualPoints span {font-size:11px;}
+.modeActive {box-shadow:inset 0 -3px 0 var(--accent);}
+#live > button:last-child {border-color:var(--secondary-border);}
+body.liveMode .nav-container {position:static;flex-shrink:0;}
+body.liveMode nav {padding-top:2px;padding-bottom:3px;}
+body.liveMode nav button {min-height:44px;}
+.compact-home {display:none;}
+.compact-home svg {width:20px;height:20px;}
+body.liveMode header {padding-top:max(8px,env(safe-area-inset-top));padding-bottom:6px;}
+body.liveMode .brand {min-height:44px;}
+body.liveMode .brand-mark {width:32px;height:32px;border-radius:9px;}
+body.liveMode .brand-mark svg {width:22px;height:22px;}
+@media (min-width:720px) {
+ nav,.overviewMode .overview-intro {padding-inline:20px;}
+ #stats.active > .stats-filters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+ #stats.active > .stats-filters > h2,#stats.active > .stats-filters > .grid2 {grid-column:1/-1;margin:0;}
+ #stats.active > .stats-filters select {margin:0;}
+}
+@media (min-width:900px) {
+ #teams.active,#match.active,#history.active {gap:16px 18px;}
+ .page-heading {margin-bottom:0;}
+}
+@media (max-width:719px) {
+ header {padding:12px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));}
+ .brand {gap:8px;font-size:17px;}
+ .brand-mark {width:36px;height:36px;}
+ .brand-mark svg {width:24px;height:24px;}
+ #saveState {font-size:11px;padding:5px 7px;}
+ nav {gap:4px;padding-top:4px;padding-bottom:6px;}
+ nav button {gap:3px;flex-direction:column;min-height:54px;padding:5px 2px;font-size:12px;}
+ .nav-icon {width:21px;height:21px;}
+ .nav-icon svg {width:19px;height:19px;}
+ .overviewMode nav {grid-template-columns:repeat(2,minmax(0,1fr));}
+ .overviewMode nav button {min-height:116px;padding:13px;font-size:16px;gap:9px;}
+ .overviewMode nav button:last-child {grid-column:1/-1;min-height:80px;flex-direction:row;align-items:center;justify-content:flex-start;}
+ .overviewMode .overview-intro {padding-top:17px;}
+ .page-heading {margin:1px 0 14px;}
+ .overview-status {gap:12px;}
+ .overview-status button {width:100%;}
+ body.liveMode nav button {min-height:44px;flex-direction:row;gap:4px;font-size:11.5px;}
+ body.liveMode nav .nav-icon {display:none;}
+}
+@media (max-width:360px) {
+ .brand-secondary {display:none;}
+ nav button {font-size:11px;}
+ .overviewMode nav button {font-size:15px;}
+}
+@media (max-height:760px) and (max-width:759px), (max-height:580px) and (orientation:landscape) {
+ body.liveMode .nav-container {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:4px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));}
+ body.liveMode .compact-home {display:grid;place-items:center;min-height:44px;min-width:44px;padding:8px;}
+ body.liveMode nav {padding-inline:0;gap:3px;}
+ body.liveMode nav .nav-icon {display:none;}
+ body.liveMode nav button {padding:5px 1px;font-size:11px;}
+ #live .card {padding:6px;}
+ #live .card .row button,.serveCorrection,#stage > .row > button {min-height:44px;}
+ #stage {flex-basis:185px;}
+}
+
+
+.player-role-label {display:block;margin-top:3px;}
+.roster-row {align-items:center;}
+.roster-row label>select {margin-bottom:0;}
+.action-context {color:var(--muted);font-size:12px;line-height:1.3;}
+#stageButtons.role-actions .priority-action {background:var(--accent-bg);border:2px solid var(--accent);color:var(--text);font-weight:780;}
+#stageButtons.role-actions button {min-height:44px;}
 </style>
 </head>
 <body>
 
 <header>
- <h1>Volleyball Match Tracker</h1>
+ <h1><button id="homeButton" class="brand" onclick="showPage('overview')" aria-label="Volleyball Match Tracker – Startseite">
+ <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 3c-3 3-4 6-2 9l-7 1m7-1c4-1 7 0 10 5m-8-14c3 3 6 5 9 5M10 12c-1 4-1 6 0 9"/></svg></span>
+ <span>Volleyball<span class="brand-secondary"> Match Tracker</span></span></button></h1>
  <small id="saveState" role="status" aria-live="polite">Offline</small>
 </header>
+<div class="nav-container">
+ <div class="overview-intro"><h2>Dein Match Tracker</h2><p>Wähle den Bereich, in dem du arbeiten möchtest.</p></div>
+ <button id="compactHome" class="compact-home" onclick="showPage('overview')" aria-label="Startseite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM10 20v-6h4v6"/></svg></button>
+ <nav aria-label="Hauptnavigation">
+ <button data-page="teams" aria-label="Teams"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 5a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg></span><span class="nav-copy"><span class="nav-label">Teams</span><span class="nav-detail">Mannschaften & Spielerinnen</span></span></button>
+ <button data-page="match" aria-label="Spiel"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h8M12 12v6"/></svg></span><span class="nav-copy"><span class="nav-label">Spiel</span><span class="nav-detail">Kader & Spiel vorbereiten</span></span></button>
+ <button data-page="live" aria-label="Live"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg></span><span class="nav-copy"><span class="nav-label">Live</span><span class="nav-detail">Punkte & Aktionen erfassen</span></span></button>
+ <button data-page="stats" aria-label="Statistik"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v18h18M7 16v-4M12 16V7M17 16v-7"/></svg></span><span class="nav-copy"><span class="nav-label">Statistik</span><span class="nav-detail">Leistung auswerten</span></span></button>
+ <button data-page="history" aria-label="Export"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span class="nav-copy"><span class="nav-label">Export</span><span class="nav-detail">Spiele & Datensicherung</span></span></button>
+ </nav>
+</div>
 
-<nav>
- <button data-page="teams">Teams</button>
- <button data-page="match">Spiel</button>
- <button data-page="live">Live</button>
- <button data-page="stats">Statistik</button>
- <button data-page="history">Export</button>
-</nav>
-
-<main>
-<section id="teams">
+<main id="mainContent">
+<section id="overview" aria-label="Startübersicht">
+ <div class="card overview-status">
+  <div><h2>Aktuelles Spiel</h2><p id="overviewMatch">Noch kein Spiel ausgewählt.</p></div>
+  <button id="overviewAction" class="primary" onclick="showPage('match')">Spiel vorbereiten</button>
+ </div>
+</section>
+<section id="teams" aria-labelledby="title-teams">
+ <div class="page-heading"><h2 id="title-teams">Teams</h2><p>Mannschaften und Spielerinnen verwalten</p></div>
  <div class="card">
   <h2>Mannschaften</h2>
   <div class="grid2">
-   <input id="teamName" placeholder="Mannschaftsname">
-   <button onclick="addTeam()">Erstellen</button>
+   <label>Mannschaftsname<input id="teamName" placeholder="z. B. Damen 1"></label>
+   <button class="primary form-action" onclick="addTeam()">Erstellen</button>
   </div>
   <div id="teamList"></div>
  </div>
  <div class="card">
   <h2>Spielerinnen-Datenbank</h2>
   <div class="grid2">
-   <input id="playerName" placeholder="Name">
-   <input id="playerNumber" type="number" min="1" placeholder="Standardnummer">
+   <label>Name<input id="playerName" placeholder="Name"></label>
+   <label>Standardnummer<input id="playerNumber" type="number" min="1" placeholder="Nr."></label>
   </div>
-  <button class="full" onclick="addPlayer()">Spielerin anlegen</button>
+  <label>Standard-Spielposition<select id="playerRole">
+   <option value="universal">Universal / nicht festgelegt</option><option value="setter">Zuspiel</option><option value="outside">Außenangriff</option><option value="middle">Mittelblock</option><option value="opposite">Diagonal</option><option value="libero">Libero</option>
+  </select></label>
+  <button class="full primary" onclick="addPlayer()">Spielerin anlegen</button>
   <div id="playersList"></div>
  </div>
 </section>
 
-<section id="match">
+<section id="match" aria-labelledby="title-match">
+ <div class="page-heading"><h2 id="title-match">Spiel</h2><p>Spiel vorbereiten und Kader festlegen</p></div>
  <div class="card">
   <h2>Neues Spiel</h2>
   <label>Mannschaft<select id="matchTeam" onchange="prepareRoster()"></select></label>
@@ -654,18 +843,19 @@ dialog::backdrop { background: #07111bd9 }
     <option value="3">Best of 3</option>
    </select>
   </label>
-  <h3>Spielkader und Trikotnummern</h3>
+  <h3>Spielkader, Trikotnummern und Positionen</h3>
+  <p class="muted">Die Spielposition kann für dieses Spiel geändert werden. Die Stammdaten bleiben unverändert.</p>
   <div id="matchRoster"></div>
-  <button class="full green" onclick="startMatch()">Spiel starten</button>
+  <button class="full primary" onclick="startMatch()">Spiel starten</button>
  </div>
  <div class="card">
   <h2>Aktuelles Spiel</h2>
   <div id="matchSummary"></div>
-  <button class="full" onclick="showPage('live')">Spiel fortsetzen</button>
+  <button class="full primary" onclick="showPage('live')">Spiel fortsetzen</button>
  </div>
 </section>
 
-<section id="live">
+<section id="live" aria-label="Live-Erfassung">
  <div class="card">
   <div class="row between">
    <small id="setLabel"></small>
@@ -700,13 +890,14 @@ dialog::backdrop { background: #07111bd9 }
  <button onclick="undo()">Letzte Aktion rückgängig</button>
 </section>
 
-<section id="stats">
- <div class="card">
+<section id="stats" aria-labelledby="title-stats">
+ <div class="page-heading"><h2 id="title-stats">Statistik</h2><p>Spiele und Leistungen auswerten</p></div>
+ <div class="card stats-filters">
   <h2>Statistikfilter</h2>
-  <select id="statsTeam" onchange="renderStats()"></select>
-  <select id="statsGame" onchange="renderStats()"></select>
-  <select id="statsPlayer" onchange="renderStats()"></select>
-  <select id="statsSet" onchange="renderStats()">
+  <select aria-label="Mannschaft" id="statsTeam" onchange="renderStats()"></select>
+  <select aria-label="Spiel" id="statsGame" onchange="renderStats()"></select>
+  <select aria-label="Spielerin" id="statsPlayer" onchange="renderStats()"></select>
+  <select aria-label="Satz" id="statsSet" onchange="renderStats()">
    <option value="">Alle Sätze</option>
    <option>1</option><option>2</option><option>3</option>
    <option>4</option><option>5</option>
@@ -719,7 +910,8 @@ dialog::backdrop { background: #07111bd9 }
  <div id="statsOutput"></div>
 </section>
 
-<section id="history">
+<section id="history" aria-labelledby="title-history">
+ <div class="page-heading"><h2 id="title-history">Export</h2><p>Spielarchiv und Datensicherung</p></div>
  <div class="card">
   <h2>Gespeicherte Spiele</h2>
   <div id="historyList"></div>
@@ -730,7 +922,7 @@ dialog::backdrop { background: #07111bd9 }
   <button class="full" onclick="exportXML('team')">Aktuelle Mannschaft – XML</button>
   <button class="full" onclick="exportXML('all')">Alle Daten – XML</button>
   <button class="full" onclick="exportCSV()">Aktuelles Spiel – CSV</button>
-  <button class="full green" onclick="backup()">JSON-Datensicherung</button>
+  <button class="full primary" onclick="backup()">JSON-Datensicherung</button>
   <label>Datensicherung wiederherstellen
    <input type="file" accept=".json" onchange="restore(event)">
   </label>
@@ -769,6 +961,29 @@ const categories={
  setting:'Zuspiel',
  badplay:'Bad Play'
 };
+// Taktische Rollen sind unabhängig von der aktuellen Rotationsposition.
+const roles=Object.freeze({universal:'Universal / nicht festgelegt',setter:'Zuspiel',outside:'Außenangriff',middle:'Mittelblock',opposite:'Diagonal',libero:'Libero'});
+const validRole=v=>typeof v==='string'&&Object.hasOwn(roles,v);
+const normalizeRole=v=>validRole(v)?v:'universal';
+const roleLabel=v=>roles[normalizeRole(v)];
+function roleOptions(value,inherit=false,fallback='universal'){
+ return (inherit?`<option value="" ${!validRole(value)?'selected':''}>Standard: ${esc(roleLabel(fallback))}</option>`:'')+
+ Object.entries(roles).map(([id,label])=>`<option value="${id}" ${id===(inherit?value:normalizeRole(value))?'selected':''}>${esc(label)}</option>`).join('');
+}
+function teamRole(t,p){
+ const override=t?.playerRoles&&p&&Object.hasOwn(t.playerRoles,p.id)?t.playerRoles[p.id]:null;
+ return normalizeRole(validRole(override)?override:p?.role);
+}
+// Presets are deterministic, not learned from individual performance data.
+// First two permitted actions are prioritized, remaining actions stay available.
+const roleActions=Object.freeze({
+ setter:{front:['setting','block','defense','attack','reception','service','badplay'],rear:['setting','defense','reception','attack','service','block','badplay']},
+ outside:{front:['reception','attack','block','defense','setting','service','badplay'],rear:['reception','defense','attack','setting','service','block','badplay']},
+ middle:{front:['block','attack','defense','setting','reception','service','badplay'],rear:['defense','reception','attack','setting','service','block','badplay']},
+ opposite:{front:['attack','block','defense','reception','setting','service','badplay'],rear:['attack','defense','reception','setting','service','block','badplay']},
+ libero:{front:['reception','defense','setting','attack','badplay','service','block'],rear:['reception','defense','setting','attack','badplay','service','block']},
+ universal:{front:['attack','block','reception','defense','setting','service','badplay'],rear:['reception','defense','attack','setting','service','block','badplay']}
+});
 const ratings={
  simple:[
   ['Punkt','point',3],
@@ -813,7 +1028,7 @@ const ratings={
 
 let db={teams:[],players:[],matches:[]};
 let current=null,chosen=null,chosenAction=null;
-let page='teams',wakeLock=null;
+let page='overview',wakeLock=null;
 let lastTap=0;
 let courtHold=null,suppressCourtClick=null;
 const holdDelay=500;
@@ -881,15 +1096,17 @@ function validateBackup(d){
  const line=l=>backupObject(l)&&Object.entries(l).every(([pos,id])=>positions.includes(pos)&&backupId(id));
  const lines=v=>v==null||(backupObject(v)&&Object.entries(v).every(([set,l])=>/^\d+$/.test(set)&&line(l)));
  if(!backupObject(d))bad();
- entries(d.teams,t=>backupObject(t)&&backupId(t.id)&&(t.players==null||Array.isArray(t.players)&&t.players.every(backupId))&&(t.jerseyNumbers==null||backupObject(t.jerseyNumbers)));
- entries(d.players,p=>backupObject(p)&&backupId(p.id));
+ const optionalRole=v=>v==null||validRole(v);
+ const roleMap=v=>v==null||backupObject(v)&&Object.entries(v).every(([id,role])=>backupId(id)&&validRole(role));
+ entries(d.teams,t=>backupObject(t)&&backupId(t.id)&&(t.players==null||Array.isArray(t.players)&&t.players.every(backupId))&&(t.jerseyNumbers==null||backupObject(t.jerseyNumbers))&&roleMap(t.playerRoles));
+ entries(d.players,p=>backupObject(p)&&backupId(p.id)&&optionalRole(p.role));
  entries(d.matches,m=>backupObject(m)&&backupId(m.id));
  ids(d.teams,t=>t.id);ids(d.players,p=>p.id);ids(d.matches,m=>m.id);
  for(const m of d.matches){
   if(m.teamId!=null&&!backupId(m.teamId))bad();
   if(m.bestOf!=null&&![3,5].includes(m.bestOf))bad();
   if(m.currentSet!=null&&(!backupIndex(m.currentSet)||m.currentSet<1))bad();
-  entries(m.roster,p=>backupObject(p)&&backupId(p.playerId||p.id),true);
+  entries(m.roster,p=>backupObject(p)&&backupId(p.playerId||p.id)&&optionalRole(p.role),true);
   ids(m.roster||[],p=>p.playerId||p.id);
   entries(m.sets,x=>backupObject(x)&&backupIndex(x.number)&&x.number>0&&backupIndex(x.us)&&backupIndex(x.opp)&&(x.serve==null||['us','opp'].includes(x.serve)),true);
   ids(m.sets||[],x=>x.number);
@@ -984,6 +1201,28 @@ function effectiveLineup(m,l,a){
  return {...l,[positionOf(l,a.replacedId)]:a.liberoId};
 }
 const lineup=m=>effectiveLineup(m,regularLineup(m),activeLibero(m));
+// Never look up a historical match's role in today's player master data.
+function matchRole(m,id){
+ if(isConfiguredLibero(m,id))return 'libero';
+ const role=normalizeRole(m.roster.find(p=>p.playerId===id)?.role);
+ // The existing designation, not a profile label, authorizes Libero use.
+ return role==='libero'?'universal':role;
+}
+function availableActions(m,id){
+ const pos=positionOf(lineup(m),id),role=matchRole(m,id),front=['2','3','4'].includes(pos);
+ const order=roleActions[role][front?'front':'rear'];
+ const allowed=order.filter(cat=>cat==='service'?pos==='1'&&role!=='libero':cat==='block'?front&&role!=='libero':true);
+ // Position 1 can serve; if we actually have service, prioritise it now.
+ if(pos==='1'&&setOf(m)?.serve==='us'&&allowed.includes('service'))return ['service',...allowed.filter(cat=>cat!=='service')];
+ return allowed;
+}
+function setTeamRole(t,id,role){
+ if(!t||!backupId(id))return;
+ if(validRole(role)){
+  if(!backupObject(t.playerRoles))t.playerRoles={};
+  t.playerRoles[id]=role;
+ }else if(t.playerRoles&&Object.hasOwn(t.playerRoles,id))delete t.playerRoles[id];
+}
 function setActiveLibero(m,a,n=m.currentSet){
  m.liberoActive=m.liberoActive||{};
  if(a)m.liberoActive[n]=a;
@@ -1023,14 +1262,19 @@ function showPage(p){
   notify('Bitte zuerst ein Spiel anlegen.');
   p='match';
  }
+ const changed=page!==p;
  page=p;
  document.body.classList.toggle('liveMode',p==='live');
+ document.body.classList.toggle('overviewMode',p==='overview');
+ $('homeButton').setAttribute('aria-current',p==='overview'?'page':'false');
+ if(changed){$('mainContent').scrollTop=0;globalThis.scrollTo?.(0,0);}
  document.querySelectorAll('section').forEach(s=>
   s.classList.toggle('active',s.id===p));
  document.querySelectorAll('nav button').forEach(b=>{
   b.classList.toggle('active',b.dataset.page===p);
   b.setAttribute('aria-current',b.dataset.page===p?'page':'false');
  });
+ if(p==='overview')renderOverview();
  if(p==='teams')renderTeams();
  if(p==='match')renderMatch();
  if(p==='live'){renderLive();keepAwake()}
@@ -1041,6 +1285,12 @@ function showPage(p){
 document.querySelectorAll('nav button').forEach(b=>
  b.onclick=()=>showPage(b.dataset.page));
 
+function renderOverview(){
+ const m=game();
+ $('overviewMatch').textContent=m?`${m.team} – ${m.opponent} · ${matchStatus(m)} · Satz ${m.currentSet}`:'Noch kein Spiel ausgewählt.';
+ $('overviewAction').textContent=m?(matchStatus(m)==='Offen'?'Spiel fortsetzen':'Spiel ansehen'):'Spiel vorbereiten';
+ $('overviewAction').onclick=()=>showPage(m?'live':'match');
+}
 function addTeam(){
  const name=$('teamName').value.trim();
  if(!name)return notify('Mannschaftsnamen eingeben.');
@@ -1052,9 +1302,10 @@ function addPlayer(){
  const name=$('playerName').value.trim();
  const number=$('playerNumber').value.trim();
  if(!name||!number)return notify('Name und Nummer eingeben.');
- db.players.push({id:uid(),name,number});
+ db.players.push({id:uid(),name,number,role:normalizeRole($('playerRole').value)});
  $('playerName').value='';
  $('playerNumber').value='';
+ $('playerRole').value='universal';
  save();renderTeams();
 }
 function renderTeams(){
@@ -1067,7 +1318,7 @@ function renderTeams(){
  $('playersList').innerHTML=db.players.map(p=>`
  <div class="item row between">
   <span>#${esc(p.number)} ${esc(p.name)}
-  ${p.archived?'· Archiv':''}</span>
+  ${p.archived?'· Archiv':''}${validRole(p.role)?`<small class="player-role-label">${esc(roleLabel(p.role))}</small>`:''}</span>
   <button onclick="editPlayer('${p.id}')">Bearbeiten</button>
  </div>`).join('');
 }
@@ -1077,12 +1328,14 @@ function editPlayer(id){
  <label>Name<input id="editName" value="${esc(p.name)}"></label>
  <label>Standardnummer<input id="editNumber" type="number" min="1"
  value="${esc(p.number)}"></label>
- <h3>Mannschaftszuordnung</h3>
+ <label>Standard-Spielposition<select id="editRole">${roleOptions(p.role)}</select></label>
+ <h3>Mannschaftszuordnung & Spielposition</h3>
  ${db.teams.map(t=>`
  <div class="item">
  <label><input style="width:auto" type="checkbox"
  data-membership="${t.id}" ${t.players.includes(id)?'checked':''}>
  ${esc(t.name)}</label>
+ <label>Spielposition in dieser Mannschaft<select data-member-role="${t.id}">${roleOptions(t.playerRoles?.[id],true,p.role)}</select></label>
  </div>`).join('')}
  <button class="full green" onclick="savePlayer('${id}')">Speichern</button>
  <button class="full" onclick="archivePlayer('${id}')">
@@ -1093,11 +1346,13 @@ function savePlayer(id){
  const name=$('editName').value.trim();
  const number=$('editNumber').value.trim();
  if(!name||!number)return notify('Name und Nummer erforderlich.');
- p.name=name;p.number=number;
+ p.name=name;p.number=number;p.role=normalizeRole($('editRole').value);
+ const overrides=new Map([...document.querySelectorAll('[data-member-role]')].map(i=>[i.dataset.memberRole,i.value]));
  document.querySelectorAll('[data-membership]').forEach(c=>{
-  const t=team(c.dataset.membership);
+  const t=team(c.dataset.membership);if(!t)return;
   if(c.checked&&!t.players.includes(id))t.players.push(id);
   if(!c.checked)t.players=t.players.filter(x=>x!==id);
+  setTeamRole(t,id,c.checked?overrides.get(t.id):null);
  });
  save();closeModal();renderTeams();
 }
@@ -1119,6 +1374,7 @@ function editTeam(id){
   <input data-teamnumber="${pid}" type="number" min="1"
   placeholder="Standard: ${esc(p.number)}"
   value="${esc(t.jerseyNumbers[pid]||'')}">
+  <label>Spielposition<select data-team-role="${pid}">${roleOptions(t.playerRoles?.[pid],true,p.role)}</select></label>
   </div>`;
  }).join('')}
  <button class="full green" onclick="saveTeam('${id}')">Speichern</button>
@@ -1139,6 +1395,7 @@ function saveTeam(id,stay=false){
   if(i.value)t.jerseyNumbers[i.dataset.teamnumber]=i.value;
   else delete t.jerseyNumbers[i.dataset.teamnumber];
  });
+ document.querySelectorAll('[data-team-role]').forEach(i=>setTeamRole(t,i.dataset.teamRole,i.value));
  save();renderTeams();
  if(!stay)closeModal();
 }
@@ -1153,6 +1410,7 @@ function addMember(id){
 function removeMember(id,pid){
  saveTeam(id,true);
  team(id).players=team(id).players.filter(x=>x!==pid);
+ setTeamRole(team(id),pid,null);
  save();editTeam(id);renderTeams();
 }
 function archiveTeam(id){
@@ -1182,14 +1440,33 @@ function prepareRoster(){
  $('matchRoster').innerHTML=(t?.players||[]).map(id=>{
   const p=player(id);
   if(!p||p.archived)return '';
-  return `<div class="item grid2">
-  <label><input style="width:auto" type="checkbox"
+  const role=teamRole(t,p);
+  return `<div class="item grid2 roster-row">
+  <label><input style="width:auto" type="checkbox" onchange="syncRosterSelection('${id}')"
   data-roster="${id}" checked> ${esc(p.name)}</label>
   <input type="number" min="1" data-number="${id}" aria-label="Trikotnummer für ${esc(p.name)}"
   value="${esc(t.jerseyNumbers[id]||p.number)}">
-  <label class="libero-label"><input style="width:auto" type="checkbox"
-  data-libero="${id}"> Libero</label></div>`;
+  <label>Spielposition<select data-match-role="${id}" data-previous-role="${role==='libero'?'universal':role}" aria-label="Spielposition für ${esc(p.name)}" onchange="syncMatchRole('${id}')">${roleOptions(role)}</select></label>
+  <label class="libero-label"><input style="width:auto" type="checkbox" onchange="syncMatchLibero('${id}')"
+  data-libero="${id}" ${role==='libero'?'checked':''}> Als Libero</label></div>`;
  }).join('');
+}
+function matchRoleControls(id){
+ return {role:document.querySelector(`[data-match-role="${id}"]`),libero:document.querySelector(`[data-libero="${id}"]`),roster:document.querySelector(`[data-roster="${id}"]`)};
+}
+function syncMatchRole(id){
+ const {role,libero,roster}=matchRoleControls(id);if(!role||!libero)return;
+ if(role.value!=='libero')role.dataset.previousRole=normalizeRole(role.value);
+ libero.checked=Boolean(roster?.checked&&role.value==='libero');
+}
+function syncMatchLibero(id){
+ const {role,libero,roster}=matchRoleControls(id);if(!role||!libero)return;
+ if(libero.checked){if(roster)roster.checked=true;if(role.value!=='libero')role.dataset.previousRole=normalizeRole(role.value);role.value='libero';}
+ else if(role.value==='libero')role.value=normalizeRole(role.dataset.previousRole==='libero'?'universal':role.dataset.previousRole);
+}
+function syncRosterSelection(id){
+ const {role,libero,roster}=matchRoleControls(id);if(!role||!libero||!roster)return;
+ libero.checked=roster.checked&&role.value==='libero';
 }
 function startMatch(){
  const t=team($('matchTeam').value);
@@ -1199,16 +1476,19 @@ function startMatch(){
  .map(c=>({
   playerId:c.dataset.roster,id:c.dataset.roster,
   name:player(c.dataset.roster).name,
-  number:document.querySelector(`[data-number="${c.dataset.roster}"]`).value
+  number:document.querySelector(`[data-number="${c.dataset.roster}"]`).value,
+  role:normalizeRole(document.querySelector(`[data-match-role="${c.dataset.roster}"]`)?.value)
  }));
  if(!roster.length||roster.some(p=>!p.number))
   return notify('Spielkader und Nummern festlegen.');
  if(new Set(roster.map(p=>Number(p.number))).size!==roster.length)
   return notify('Doppelte Trikotnummern im Spielkader.');
- const liberoIds=[...document.querySelectorAll('[data-libero]:checked')].map(c=>c.dataset.libero);
+ const checkedLiberoIds=[...document.querySelectorAll('[data-libero]:checked')].map(c=>c.dataset.libero);
+ const liberoIds=[...new Set([...checkedLiberoIds,...roster.filter(p=>p.role==='libero').map(p=>p.playerId)])];
  if(liberoIds.length>2)return notify('Höchstens zwei Liberos festlegen.');
  if(liberoIds.some(id=>!roster.some(p=>p.playerId===id)))
   return notify('Liberos müssen im Spielkader ausgewählt sein.');
+ roster.forEach(p=>{if(liberoIds.includes(p.playerId))p.role='libero';});
  const m={
   id:uid(),teamId:t.id,team:t.name,opponent,
   date:$('matchDate').value,
@@ -1492,6 +1772,7 @@ function choosePlayer(id){
  renderLive();
 }
 function chooseAction(cat){
+ const m=game();if(!m||!chosen||captureMode!=='advanced'||!availableActions(m,chosen).includes(cat))return;
  chosenAction=cat;renderLive();
 }
 function backStage(){
@@ -1509,6 +1790,9 @@ function renderLive(){
   button.setAttribute('aria-pressed',String(captureMode===mode));
  });
  const s=setOf(m),l=lineup(m);
+ // A lineup, serve correction, or replay may have made a previously selected
+ // category unavailable. Revalidate only the pending UI selection.
+ if(captureMode==='advanced'&&chosen&&chosenAction&&!availableActions(m,chosen).includes(chosenAction))chosenAction=null;
  $('teamLabel').textContent=m.team;
  $('opponentLabel').textContent=m.opponent;
  $('scoreUs').textContent=s.us;
@@ -1553,17 +1837,16 @@ function renderLive(){
   <button onclick="substituteMenu()">Auswechseln</button>
   </div>`;
  }else if(!chosenAction){
+  const pos=positionOf(l,chosen),role=matchRole(m,chosen);
   $('stage').innerHTML=`
   <div class="row between">
   <small>2 / 3 · Aktion auswählen</small>
    <span class="selection">#${esc(numberOf(m,chosen))} ${esc(nameOf(m,chosen))}</span>
   <button onclick="backStage()">Zurück</button></div>
-  <div id="stageButtons">
-  ${Object.entries(categories)
- .filter(([id])=>id!=='simple')
-    .map(([id,name])=>
-   `<button onclick="chooseAction('${id}')">${name}</button>`)
-    .join('')}
+  <small class="action-context">${esc(roleLabel(role))} · ${pos?'Position '+pos:'Position offen – Aufschlag und Block erst nach Aufstellung'}</small>
+  <div id="stageButtons" class="role-actions">
+  ${availableActions(m,chosen).map((id,index)=>
+   `<button data-action="${id}" class="${index<2?'priority-action':''}" onclick="chooseAction('${id}')">${esc(categories[id])}</button>`).join('')}
   </div>`;
  }else{
   $('stage').innerHTML=`
@@ -1590,6 +1873,9 @@ function record(i){
  const m=game(),s=setOf(m);
  if(matchAborted(m)||s.closed)return notify('Satz abgeschlossen. Nächsten Satz starten.');
  if(!chosen||!chosenAction)return;
+ if(captureMode==='advanced'&&!availableActions(m,chosen).includes(chosenAction)){
+  chosenAction=null;renderLive();return notify('Aktion nach Positionswechsel nicht mehr verfügbar.');
+ }
  lastTap=Date.now();
  const r=ratings[chosenAction][i];
  const e={
@@ -2161,7 +2447,7 @@ function xmlMatch(m){
  opponent="${s.opp}" closed="${s.closed}" status="${setStatus(s)}" abortedAt="${esc(s.abortedAt)}"/>`);
  x+='</sets><roster>';
  m.roster.forEach(p=>x+=`<player id="${esc(p.playerId)}"
- number="${esc(p.number)}">${esc(p.name)}</player>`);
+ number="${esc(p.number)}"${validRole(p.role)?` role="${esc(p.role)}"`:''}>${esc(p.name)}</player>`);
  x+='</roster><lineups>';
  Object.entries(m.lineups).forEach(([s,l])=>
  Object.entries(effectiveLineup(m,l,activeLibero(m,Number(s)))).forEach(([pos,id])=>x+=
@@ -2204,12 +2490,12 @@ function exportXML(scope){
   db.teams.forEach(t=>{
    x+=`<team id="${esc(t.id)}" name="${esc(t.name)}">`;
    t.players.forEach(id=>x+=`<playerRef id="${esc(id)}"
- number="${esc(t.jerseyNumbers[id]||player(id)?.number)}"/>`);
+ number="${esc(t.jerseyNumbers[id]||player(id)?.number)}"${validRole(t.playerRoles?.[id])?` role="${esc(t.playerRoles[id])}"`:''}/>`);
    x+='</team>';
   });
   x+='</teams><players>';
   db.players.forEach(p=>x+=`<player id="${esc(p.id)}"
- number="${esc(p.number)}">${esc(p.name)}</player>`);
+ number="${esc(p.number)}"${validRole(p.role)?` role="${esc(p.role)}"`:''}>${esc(p.name)}</player>`);
   x+='</players>';
  }
  x+=matches.map(xmlMatch).join('')+'</volleyballDatabase>';
@@ -2234,7 +2520,7 @@ function exportCSV(){
  download('volleyball_'+m.date+'.csv',csv,'text/csv');
 }
 load();
-showPage('teams');
+showPage('overview');
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
  navigator.serviceWorker.register('./sw.js').catch(console.warn);
 }

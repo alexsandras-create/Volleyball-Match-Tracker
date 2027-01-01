@@ -1,5 +1,5 @@
 
-const CACHE = 'volleyball-tracker-v3';
+const CACHE = 'volleyball-tracker-v5';
 const FILES = [
  './',
  './index.html',
