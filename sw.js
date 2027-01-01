@@ -1,5 +1,5 @@
 
-const CACHE = 'volleyball-tracker-v2';
+const CACHE = 'volleyball-tracker-v3';
 const FILES = [
  './',
  './index.html',
@@ -30,22 +30,23 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
  if(event.request.method !== 'GET') return;
- if(new URL(event.request.url).origin !== self.location.origin) return;
+ const url=new URL(event.request.url);
+ if(url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
 
  event.respondWith(
-  fetch(event.request).then(response => {
+  fetch(event.request).then(async response => {
    if(response.ok){
     const copy = response.clone();
-    caches.open(CACHE).then(cache =>
-     cache.put(event.request, copy)
-    );
+    // Cache update is best-effort; do not turn a good network response into an error.
+    try {const cache=await caches.open(CACHE);await cache.put(event.request,copy);}catch(e){}
    }
    return response;
   }).catch(async () => {
-   const cached = await caches.match(event.request);
+   const cache=await caches.open(CACHE);
+   const cached = await cache.match(event.request);
    if(cached) return cached;
    if(event.request.mode === 'navigate'){
-    return caches.match('./index.html');
+    return cache.match('./index.html');
    }
    return Response.error();
   })

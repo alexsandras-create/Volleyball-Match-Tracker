@@ -7,7 +7,7 @@
     "test": "npm run test:static && npm run test:logic && npm run test:browser",
     "test:static": "node --test tests/static.test.cjs",
     "test:browser": "node --test tests/browser.test.cjs",
-    "test:logic": "node --test tests/logic.test.cjs"
+    "test:logic": "node --test tests/logic.test.cjs tests/stats.test.cjs tests/libero.test.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

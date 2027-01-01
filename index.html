@@ -7,242 +7,610 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <title>Volleyball Match Tracker</title>
-<!-- Version 2.2.2: Automatische Rotation mit sichtbarer Rückmeldung und Aufschlagkorrektur -->
+<!-- Version 2.3: Libero-Erfassung, Punktursachen, responsives Layout und lokale Datensicherheit -->
 <style>
-:root{
- color-scheme:dark;
- --bg:#101d32;
- --panel:#1b2d47;
- --button:#294362;
- --line:#405774;
- --text:#f1f5fa;
- --muted:#a9bdd5;
- --green:#23734e;
- --red:#963e49;
+/* Original Match Tracker theme: navy arena, ice-blue selection, green/red outcomes.
+   All layout and visual styling work offline, without external assets or fonts. */
+:root {
+ color-scheme: dark;
+ --bg: #101d32;
+ --surface: #15243a;
+ --panel: #1a2c43;
+ --raised: #213851;
+ --button: #294762;
+ --line: #405b74;
+ --text: #f5f8fc;
+ --muted: #b6c7d8;
+ --accent: #88e0f6;
+ --accent-bg: #1b5369;
+ --green: #1a674a;
+ --red: #833b4a;
+ --positive: #70deb0;
+ --negative: #ffadb6;
+ --gold: #f6d582;
+ --libero-bg: #744725;
+ --libero: #ffd1a0;
+ --radius: 14px;
+ --shadow: 0 8px 26px #050c182b;
 }
-*{box-sizing:border-box}
-body{
- margin:0;
- background:var(--bg);
- color:var(--text);
- font:14px system-ui,sans-serif;
+
+* { box-sizing: border-box }
+body {
+ margin: 0;
+ min-height: 100dvh;
+ background: var(--bg);
+ color: var(--text);
+ font: 15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ -webkit-text-size-adjust: 100%;
 }
-header{
- padding:12px;
- display:flex;
- justify-content:space-between;
- align-items:center;
+header {
+ width: 100%;
+ max-width: 1180px;
+ margin: 0 auto;
+ padding: max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ gap: 12px;
 }
-header h1{font-size:17px;margin:0}
-nav{
- display:grid;
- grid-template-columns:repeat(5,1fr);
- gap:3px;
- padding:5px;
+header h1 {
+ margin: 0;
+ font-size: clamp(17px,2.4vw,23px);
+ font-weight: 760;
+ letter-spacing: -.035em;
+ line-height: 1.15;
 }
-button,input,select{
- font:inherit;
- color:var(--text);
- border:1px solid var(--line);
- border-radius:9px;
- background:var(--button);
- padding:10px;
- min-width:0;
+#saveState {
+ flex-shrink: 0;
+ font-size: 11px;
+ font-weight: 650;
+ color: var(--muted);
+ background: var(--surface);
+ border: 1px solid var(--line);
+ border-radius: 999px;
+ padding: 5px 10px;
 }
-button{
- cursor:pointer;
- touch-action:manipulation;
- transition:transform .12s,background .12s;
+nav {
+ width: 100%;
+ max-width: 1180px;
+ margin: 0 auto;
+ display: grid;
+ grid-template-columns: repeat(5,minmax(0,1fr));
+ gap: 5px;
+ padding: 5px max(10px,env(safe-area-inset-right)) 5px max(10px,env(safe-area-inset-left));
+ position: sticky;
+ top: 0;
+ z-index: 4;
+ background: var(--bg);
 }
-button:active{
- transform:scale(.94);
- background:#527ca8;
+button,input,select {
+ font: inherit;
+ color: var(--text);
+ border: 1px solid var(--line);
+ border-radius: 10px;
+ background: var(--surface);
+ padding: 10px 12px;
+ min-width: 0;
+ max-width: 100%;
 }
-button:disabled{opacity:.4}
-nav button{font-size:11px;padding:10px 2px}
-nav button.active{background:#426c9c}
-input,select{width:100%;margin:4px 0}
-main{max-width:900px;margin:auto;padding:10px}
-section{display:none}
-section.active{display:block}
-.card{
- background:var(--panel);
- border:1px solid var(--line);
- border-radius:13px;
- padding:12px;
- margin-bottom:10px;
+button {
+ min-height: 44px;
+ font-weight: 650;
+ background: var(--button);
+ cursor: pointer;
+ touch-action: manipulation;
+ transition: background-color .12s,border-color .12s,transform .12s;
+ overflow-wrap: anywhere;
+ white-space: normal;
+ line-height: 1.25;
 }
-h2{font-size:16px;margin:0 0 10px}
-h3{font-size:14px}
-small,.muted{color:var(--muted)}
-.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.between{justify-content:space-between}
-.grid2,.grid3{
- display:grid;
- gap:7px;
- grid-template-columns:repeat(2,minmax(0,1fr));
+button:active:not(:disabled) { transform: scale(.985); filter: brightness(1.16) }
+button:disabled { cursor: not-allowed; opacity: .48 }
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible {
+ outline: 3px solid var(--accent);
+ outline-offset: 3px;
 }
-.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.full{width:100%;margin-top:7px}
-.green{background:var(--green)}
-.red{background:var(--red)}
-.item{padding:10px 0;border-bottom:1px solid var(--line)}
-.score{font-size:36px;font-weight:800}
-.center{text-align:center}
-.court{
- display:grid;
- grid-template-columns:repeat(3,minmax(0,1fr));
- grid-template-rows:repeat(2,minmax(0,1fr));
- gap:7px;
- padding:9px;
- border:2px solid #dce8f4;
- border-top:7px double #dce8f4;
- background:#284b62;
- border-radius:4px;
- position:relative;
- min-height:0;
- flex:1;
+@media (hover:hover) {
+ button:hover:not(:disabled) { filter: brightness(1.10); border-color: #9ab8cd }
 }
-.court button{
+nav button {
+ min-height: 44px;
+ font-size: clamp(11px,3vw,14px);
+ font-weight: 680;
+ padding: 8px 3px;
+ background: var(--surface);
+ color: var(--muted);
+ border-color: transparent;
+ border-radius: 10px;
+}
+nav button.active {
+ color: var(--text);
+ background: var(--raised);
+ border-color: var(--line);
+ box-shadow: inset 0 -3px 0 var(--accent);
+}
+input,select {
+ width: 100%;
+ min-height: 44px;
+ margin: 4px 0;
+}
+input[type="checkbox"],input[type="radio"] {
+ accent-color: var(--accent);
+ width: 19px;
+ min-height: 19px;
+ height: 19px;
+ vertical-align: middle;
+ margin: 4px 6px 4px 0;
+}
+input::placeholder { color: #a6bace; opacity: 1 }
+label { font-weight: 550; color: var(--muted); line-height: 1.35 }
+label > input:not([type=checkbox]):not([type=radio]),label > select {
+ display: block;
+ margin: 5px 0 10px;
+}
+main {
+ width: min(100%,1180px);
+ margin: auto;
+ padding: 12px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+section { display: none; min-width: 0 }
+section.active { display: block }
+.card {
+ min-width: 0;
+ background: var(--panel);
+ border: 1px solid var(--line);
+ border-radius: var(--radius);
+ padding: clamp(12px,3vw,20px);
+ margin-bottom: 12px;
+ box-shadow: var(--shadow);
+ overflow-wrap: anywhere;
+}
+h2 { font-size: 18px; font-weight: 760; letter-spacing: -.025em; margin: 0 0 13px; line-height: 1.22 }
+h3 { font-size: 15px; font-weight: 700; margin: 16px 0 7px; color: var(--text) }
+small,.muted { color: var(--muted); font-size: 12px }
+p { margin: 0 0 12px; color: var(--muted) }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0 }
+.between { justify-content: space-between }
+.grid2,.grid3 {
+ display: grid;
+ gap: 8px;
+ grid-template-columns: repeat(2,minmax(0,1fr));
+ align-items: stretch;
+ min-width: 0;
+}
+.grid3 { grid-template-columns: repeat(3,minmax(0,1fr)) }
+.grid2 > *, .grid3 > * { min-width: 0 }
+.full { width: 100%; margin-top: 8px }
+.green { background: var(--green); border-color: #4a9b79 }
+.red { background: var(--red); border-color: #b0717c }
+.neutral { background: #294c73; border-color: #6584a8 }
+.item {
+ padding: 12px 0;
+ border-bottom: 1px solid #405b7490;
+ min-width: 0;
+}
+.item:last-child { border-bottom-color: transparent }
+.item.row > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.item.row > button { flex-shrink: 0 }
+.center { text-align: center }
+#teamList,#playersList,#historyList,#matchRoster { margin-top: 10px }
+#matchRoster .item { padding: 7px 0; align-items: center }
+
+.score {
+ font-size: clamp(42px,8.5vw,68px);
+ font-weight: 850;
+ line-height: 1;
+ letter-spacing: -.065em;
+ font-variant-numeric: tabular-nums;
+}
+#live .card > .grid3 {
+ padding: 7px 0 3px;
+ gap: 5px;
+ align-items: start;
+}
+#live .card > .grid3 > div:first-child,
+#live .card > .grid3 > div:last-child {
+ position: relative;
+ display: flex;
+ flex-direction: column;
+ justify-content: space-between;
+ gap: 4px;
+ background: var(--surface);
+ padding: 7px 4px;
+ border-radius: 11px;
+ min-height: 74px;
+}
+#scoreUs { color: var(--accent) }
+#scoreOpp { color: var(--text) }
+#teamLabel,#opponentLabel { font-size: 12px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere }
+#setLabel { color: var(--text); font-weight: 700; font-size: 13px }
+#setScore { font-size: clamp(20px,4vw,27px); font-weight: 820; font-variant-numeric: tabular-nums; margin: 2px 0 0 }
+#serveLabel { display: block; font-size: 11px; line-height: 1.25 }
+.serveCorrection { font-size: 10px; padding: 4px 4px; min-height: 32px; width: 100%; margin-top: 3px }
+#live .card .row { gap: 5px }
+#live .card .row button { min-height: 36px; font-size: 12px; padding: 6px 10px }
+#live .card .row #setLabel { flex: 1; min-width: 65px }
+
+.court {
+ display: grid;
+ grid-template-columns: repeat(3,minmax(0,1fr));
+ grid-template-rows: repeat(2,minmax(62px,1fr));
+ gap: 6px;
+ padding: 8px;
+ border: 1px solid #829fb5;
+ border-top: 5px double #b8d1e2;
+ background: #294853;
+ border-radius: 8px;
+ position: relative;
+ min-height: 144px;
+ flex: 1;
+}
+.court button {
+ position: relative;
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ justify-content: center;
+ background: #17364b;
+ padding: 5px 4px;
+ gap: 2px;
+ border: 1px solid #5b7f95;
+ border-radius: 9px;
+ overflow: hidden;
+ min-height: 62px;
+ min-width: 0;
+ user-select: none;
+ -webkit-user-select: none;
+ -webkit-touch-callout: none;
+}
+.court button:focus-visible { outline-offset: -3px; z-index: 1 }
+.court strong { font-size: clamp(24px,6vw,39px); line-height: 1.02; font-weight: 820; letter-spacing: -.035em }
+.court small {
+ font-size: clamp(10px,2.6vw,13px);
+ display: block;
+ max-width: 100%;
+ overflow: hidden;
+ text-overflow: ellipsis;
+ white-space: nowrap;
+ line-height: 1.18;
+ color: #ccdfeb;
+}
+.court button small:first-child { font-size: 11px; color: #a7ceda; font-weight: 650 }
+.court button.serving { border: 2px solid var(--gold); box-shadow: inset 0 0 0 1px #f6d58224 }
+.court button.serving small:first-child { color: var(--gold) }
+.court button:nth-child(-n+3) { margin-bottom: 2px }
+.court button:nth-child(n+4) { margin-top: 2px }
+.court:after {
+ content: "";
+ position: absolute;
+ left: 0; right: 0; top: 50%;
+ border-top: 1px solid #a6c2d080;
+ pointer-events: none;
+}
+.court button.libero-active,.court button.libero {
+ background: var(--libero-bg);
+ border-color: var(--libero);
+ box-shadow: inset 0 0 0 1px #ffd1a030;
+}
+.court button.libero-active small,.court button.libero small { color: #fff0d9 }
+.court button.libero-active.serving,.court button.libero.serving { border: 2px solid var(--gold) }
+.libero-label,.liberoBadge { color: #fff1df; font-size: 10px; font-weight: 800; letter-spacing: .05em }
+.longPressHint,.long-press-hint { color: var(--muted); font-size: 11px }
+.court button.long-press-active,.court button.holding { border-color: var(--libero); filter: brightness(1.16) }
+
+body.liveMode {
+ height: 100dvh;
+ overflow: hidden;
+ display: flex;
+ flex-direction: column;
+}
+body.liveMode header { padding-top: max(9px,env(safe-area-inset-top)); padding-bottom: 8px }
+body.liveMode nav { flex-shrink: 0; position: relative; top: auto; padding-top: 3px; padding-bottom: 3px }
+body.liveMode header { flex-shrink: 0 }
+body.liveMode main {
+ flex: 1;
+ width: 100%;
+ min-height: 0;
+ overflow: auto;
+ overscroll-behavior: contain;
+ padding: 6px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+}
+#live.active {
  display:flex;
  flex-direction:column;
- align-items:center;
- justify-content:center;
- background:#19334e;
- padding:4px;
- overflow:hidden;
+ gap: 7px;
+ min-height: 100%;
 }
-.court strong{font-size:clamp(20px,5vw,32px)}
-.court small{
- max-width:100%;
- overflow:hidden;
- text-overflow:ellipsis;
- white-space:nowrap;
+#live > :not(#stage) { flex-shrink: 0 }
+#live .card { margin: 0; padding: 8px }
+#live h2 { margin: 0 0 3px }
+#stage {
+ flex: 1 0 210px;
+ min-height: 0;
+ min-width: 0;
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
 }
-.court button.serving{border:2px solid #f1d27b}
-.court button:nth-child(-n+3){margin-bottom:5px}
-.court button:nth-child(n+4){margin-top:5px}
-.court:after{
- content:"";
- position:absolute;
- left:0;right:0;top:50%;
- border-top:1px solid #c6d6e5;
- pointer-events:none;
+#stage > small { line-height: 1.2; font-weight: 620 }
+#stage > .row small { flex: 1; min-width: 86px; font-weight: 620 }
+#stage > .row > button { min-height: 38px; font-size: 12px; padding: 6px 9px }
+#stage > .card { flex: 1; display:flex; flex-direction:column; justify-content:center }
+#stageButtons {
+ flex: 1;
+ min-height: 0;
+ display: grid;
+ grid-template-columns: repeat(2,minmax(0,1fr));
+ grid-auto-rows: minmax(44px,1fr);
+ gap: 7px;
 }
-#live.active{
- display:flex;
- flex-direction:column;
- gap:7px;
- height:100%;
- min-height:0;
+#stageButtons button { font-size: clamp(14px,3.8vw,20px); font-weight: 740; padding: 9px 5px }
+#stageButtons.results { grid-template-columns: 1fr }
+#stageButtons.results button { min-height: 44px }
+#feedback {
+ min-height: 22px;
+ padding: 3px 8px;
+ border-radius: 7px;
+ font-size: 12px;
+ font-weight: 650;
+ text-align: center;
+ color: var(--positive);
+ overflow-wrap: anywhere;
 }
-body.liveMode{
- height:100dvh;
- overflow:hidden;
- display:flex;
- flex-direction:column;
+.flash { animation: flash .45s }
+@keyframes flash { from { background: #287b53 } to { background: transparent } }
+.manualPoints { gap: 6px; align-items: stretch }
+.manualPoints button {
+ min-height: 47px;
+ line-height: 1.14;
+ font-weight: 750;
+ padding: 6px 7px;
 }
-body.liveMode main{
- flex:1;
- min-height:0;
- width:100%;
- overflow:hidden;
- padding:6px 10px;
+.manualPoints span {
+ display: block;
+ font-size: 10.5px;
+ font-weight: 560;
+ margin-top: 3px;
+ opacity: .93;
 }
-body.liveMode header{padding:7px 12px}
-body.liveMode nav{padding:3px}
-#live .card{margin:0;padding:8px}
-#stage{
- flex:1;
- min-height:0;
- display:flex;
- flex-direction:column;
- gap:7px;
+.manualPoints .pointWin { background: #203d38; border-color: #579477; color: #b5f2d5 }
+.manualPoints .pointLoss { background: #3b2e3b; border-color: #ad8291; color: #ffd0d8 }
+.modeActive {
+ color: var(--text);
+ background: var(--accent-bg) !important;
+ border-color: var(--accent) !important;
+ font-weight: 760;
+ box-shadow: inset 0 -2px 0 var(--accent);
 }
-#stageButtons{
- flex:1;
- min-height:0;
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- grid-auto-rows:minmax(0,1fr);
- gap:7px;
+.selection {
+ display: inline-block;
+ background: var(--accent-bg);
+ border: 1px solid #78bad5;
+ color: var(--text);
+ border-radius: 8px;
+ padding: 5px 8px;
+ font-size: 12px;
+ font-weight: 720;
+ overflow-wrap: anywhere;
+ max-width: 100%;
 }
-#stageButtons button{font-weight:700;padding:5px}
-#feedback{
- min-height:25px;
- font-size:12px;
- text-align:center;
- color:#8ee6b2;
+.selection.action { background: #55417b; border-color: #ac9bd2 }
+#live > button:last-child { color: var(--muted); background: var(--surface); min-height: 44px }
+#live > button:last-child:not(:disabled):hover { color: var(--text) }
+
+/* Statistic cards: aligned numbers, quiet tables and the scoring-origin comparison. */
+#statsOutput { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px }
+#statsOutput > .card { margin-bottom: 0; min-width: 0 }
+#statsOutput > .card > .grid3 > div,
+.pointMetric,.metric {
+ background: var(--surface);
+ border: 1px solid var(--line);
+ border-radius: 10px;
+ padding: 10px 7px;
+ color: var(--muted);
+ font-weight: 600;
+ min-width: 0;
 }
-.flash{animation:flash .45s}
-@keyframes flash{
- 0%{background:#287b53}
- 100%{background:transparent}
+#statsOutput > .card > .grid3 h2 {
+ color: var(--text);
+ font-size: clamp(23px,6vw,36px);
+ font-variant-numeric: tabular-nums;
+ line-height: 1.1;
+ margin: 4px 0 0;
 }
-dialog{
- background:var(--panel);
- color:var(--text);
- border:1px solid var(--line);
- border-radius:15px;
- width:min(94vw,650px);
- max-height:88dvh;
- overflow:auto;
- padding:15px;
+#statsOutput > .card > .grid3 { margin-bottom: 12px }
+.pointSource,.point-source { grid-column: 1 / -1 }
+.pointSourceGrid,.pointGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 9px 0 }
+.pointMetric strong,.pointMetric b,.metric strong {
+ color: var(--text);
+ font-size: clamp(20px,5vw,29px);
+ font-weight: 800;
+ font-variant-numeric: tabular-nums;
 }
-dialog::backdrop{background:#000a}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}
-th:first-child,td:first-child{text-align:left}
-.tablewrap{overflow:auto}
-#toast{
- position:fixed;
- bottom:12px;
- left:50%;
- transform:translateX(-50%);
- background:#243c56;
- border:1px solid #7391b3;
- border-radius:9px;
- padding:10px;
- z-index:100;
- display:none;
- max-width:90%;
+.pointSourceBar,.pointBar {
+ display: flex;
+ width: 100%;
+ min-height: 15px;
+ overflow: hidden;
+ border-radius: 5px;
+ background: var(--surface);
+ border: 1px solid var(--line);
+ margin: 8px 0 10px;
 }
-@media(max-height:650px){
- body.liveMode header{display:none}
- .score{font-size:25px}
- #live button{padding:5px}
- #live .card{padding:5px}
+.pointSegment { min-width: 0 }
+.pointSegment.earned,.pointSegment.own { background: #66d1a3 }
+.pointSegment.opponent-error { background: #70bdf3 }
+.pointSegment.own-error { background: #e58b98 }
+.pointSegment.opponent { background: #b6a0dc }
+.pointSegment.unknown { background: #70849b }
+.pointSourceLegend,.pointLegend {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 7px 11px;
+ align-items: center;
+ color: var(--muted);
+ font-size: 12px;
+ margin: 6px 0 12px;
 }
-/* V2.2: flexible Live-Ansicht; bei sehr kleinen Displays bleibt alles erreichbar. */
-body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
-#live.active{height:auto;min-height:100%;gap:5px}
-#live > :not(#stage){flex-shrink:0}
-#stage{min-height:210px;gap:5px}
-.court{min-height:145px}
-#stageButtons{grid-auto-rows:minmax(42px,1fr)}
-#live button{overflow-wrap:anywhere;white-space:normal;line-height:1.2}
-#live .score{line-height:1.1}
-#live h2{margin:0 0 3px}
-#feedback{min-height:20px;overflow-wrap:anywhere}
-.manualPoints button{min-height:48px;font-weight:700;padding:6px}
-.manualPoints span{display:block;font-size:11px;font-weight:400;margin-top:3px}
-.modeActive{background:#176b91!important;border:2px solid #8ce2ff!important;font-weight:700}
-.selection{display:inline-block;background:#176b91;border:1px solid #8ce2ff;color:white;border-radius:7px;padding:6px 9px;font-weight:700;overflow-wrap:anywhere}
-.selection.action{background:#59429a;border-color:#c5b5ff}
-.neutral{background:#294f80}
-#stageButtons.results{grid-template-columns:1fr}
-#stageButtons.results button{min-height:44px}
-#live .card .row{gap:4px}
-#live .card .row button{padding:5px 9px}
-@media(max-height:740px){body.liveMode header{display:none} #live .score{font-size:27px} #live .card{padding:5px} #live button{padding:5px} #stage{min-height:190px} .court{min-height:125px}}
-.serveCorrection{font-size:10px;padding:3px 5px;margin-top:3px}
+.pointSourceLegend > *, .pointLegend > * { min-width: 0 }
+.pointSourceLegend .pointSegment,.pointLegend .pointSegment {
+ display: inline-block;
+ width: 10px;
+ height: 10px;
+ border-radius: 2px;
+ margin-right: 5px;
+}
+.pointSetCompare { margin-top: 12px; min-width:0 }
+.pointSource h3 { margin-top: 12px }
+.pointMetric h2 { color:var(--text); font-size:clamp(23px,5vw,36px); margin:4px 0 8px; line-height:1.15; font-variant-numeric:tabular-nums }
+.pointSourceLegend { list-style:none; padding:0; display:grid; gap:7px; align-items:stretch }
+.pointSourceLegend li { display:grid; grid-template-columns:9px minmax(0,1fr) auto; gap:6px; align-items:start; font-size:12px; line-height:1.35 }
+.pointSourceLegend b { font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums }
+.pointDot { display:inline-block; width:9px; height:9px; border-radius:3px; margin-top:3px }
+.pointDot.earned { background:#66d1a3 } .pointDot.opponent-error { background:#70bdf3 }
+.pointDot.own-error { background:#e58b98 } .pointDot.opponent { background:#b6a0dc } .pointDot.unknown { background:#70849b }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
+th,td { padding: 9px 8px; border-bottom: 1px solid #405b74a0; text-align: right }
+th {
+ color: var(--muted);
+ background: var(--surface);
+ font-weight: 680;
+ white-space: nowrap;
+}
+th:first-child,td:first-child { text-align: left }
+td { color: var(--text) }
+tbody tr:nth-child(even) td { background: #12233840 }
+.tablewrap { overflow: auto; max-width: 100%; border-radius: 9px; overscroll-behavior-inline: contain }
+
+dialog {
+ background: var(--panel);
+ color: var(--text);
+ border: 1px solid #7090aa;
+ border-radius: 16px;
+ width: min(calc(100vw - 24px),650px);
+ max-height: 90dvh;
+ overflow: auto;
+ padding: 16px;
+ box-shadow: 0 20px 70px #0009;
+}
+dialog > .row:first-child {
+ gap: 12px;
+ margin-bottom: 14px;
+}
+#modalTitle { margin: 0; flex: 1 }
+dialog::backdrop { background: #07111bd9 }
+#toast {
+ position: fixed;
+ left: 50%;
+ bottom: max(12px,env(safe-area-inset-bottom));
+ transform: translateX(-50%);
+ width: max-content;
+ max-width: calc(100vw - 24px);
+ background: #29455c;
+ color: #fff;
+ border: 1px solid #9dbed0;
+ border-radius: 11px;
+ padding: 12px 16px;
+ box-shadow: var(--shadow);
+ z-index: 100;
+ display: none;
+ overflow-wrap: anywhere;
+ font-weight: 650;
+}
+
+@media (min-width: 720px) {
+ main { padding: 18px 20px max(20px,env(safe-area-inset-bottom)) }
+ nav { padding-left: 20px; padding-right: 20px }
+ #stats.active > .card:first-child {
+  display:grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 10px;
+ }
+ #stats.active > .card:first-child > h2,
+ #stats.active > .card:first-child > .grid2 { grid-column: 1/-1; margin: 0 }
+ #stats.active > .card:first-child select { margin: 0 }
+ #statsOutput { grid-template-columns: repeat(2,minmax(0,1fr)) }
+ #statsOutput > .card:first-child,.pointSource,.point-source { grid-column: 1/-1 }
+ .pointSourceGrid,.pointGrid { grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
+}
+
+@media (min-width: 900px) {
+ #teams.active,#match.active,#history.active {
+  display: grid;
+  grid-template-columns: minmax(0,1.3fr) minmax(285px,1fr);
+  gap: 14px;
+  align-items: start;
+ }
+ #teams.active { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr) }
+ #teams.active > .card,#match.active > .card,#history.active > .card { margin: 0 }
+}
+
+/* Tablet/desktop landscape: score and quick actions to one side, larger court
+   and capture buttons to the other. The main region scrolls if content is tall. */
+@media (min-width: 760px) and (orientation: landscape) {
+ #live.active {
+  display: grid;
+  grid-template-columns: minmax(255px,.86fr) minmax(330px,1.45fr);
+  grid-template-rows: auto auto minmax(100px,1fr) auto auto;
+  align-items: stretch;
+  gap: 9px 14px;
+ }
+ #live.active > .card:first-child { grid-column: 1; grid-row: 1 }
+ #live.active > .grid2:not(.manualPoints) { grid-column: 1; grid-row: 2 }
+ #live.active > #stage { grid-column: 2; grid-row: 1 / 6; min-height: 300px; padding: 8px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line) }
+ #live.active > .manualPoints { grid-column: 1; grid-row: 3; align-self: start }
+ #live.active > #feedback { grid-column: 1; grid-row: 4 }
+ #live.active > button:last-child { grid-column: 1; grid-row: 5 }
+ #live .card > .grid3 > div:first-child,
+ #live .card > .grid3 > div:last-child { min-height: 92px }
+ .court { min-height: 200px; gap: 10px; padding: 11px }
+ .court button { min-height: 78px }
+ .court strong { font-size: clamp(30px,5vw,48px) }
+ .court small { font-size: clamp(11px,1.6vw,15px) }
+ #stageButtons { gap: 10px }
+ #stageButtons button { font-size: clamp(16px,2.3vw,24px) }
+ .manualPoints button { min-height: 53px }
+}
+
+@media (max-height: 760px) and (max-width: 759px) {
+ body.liveMode header { display: none }
+ #live.active { gap: 5px }
+ #live .card { padding: 6px }
+ #live .card > .grid3 { padding-top: 4px; padding-bottom: 0 }
+ #live .card > .grid3 > div:first-child,#live .card > .grid3 > div:last-child { min-height: 63px; padding: 5px 3px }
+ #live .score { font-size: 35px }
+ #stage { flex-basis: 185px; gap: 5px }
+ .court { min-height: 128px; grid-template-rows: repeat(2,minmax(54px,1fr)); padding: 6px }
+ .court button { min-height: 54px }
+ .court strong { font-size: clamp(22px,6vw,30px) }
+ .manualPoints button { min-height: 44px }
+ #feedback { min-height: 19px; padding: 1px 5px }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+ body.liveMode header { display: none }
+ body.liveMode nav button { min-height: 40px }
+ #live .score { font-size: 35px }
+ #live .card > .grid3 > div:first-child,#live .card > .grid3 > div:last-child { min-height: 68px }
+}
+@media (max-width: 360px) {
+ nav { gap: 3px }
+ nav button { font-size: 11px; padding-inline: 1px }
+ button { padding-inline: 7px }
+ h2 { font-size: 16px }
+ .pointSourceGrid,.pointGrid { grid-template-columns: 1fr }
+}
+@media (prefers-reduced-motion: reduce) {
+ *,*::before,*::after { animation-duration: .001ms !important; transition-duration: .001ms !important }
+}
+@media (max-width:480px) { .pointSourceGrid { grid-template-columns:1fr } .pointErrorRatios { grid-template-columns:repeat(2,minmax(0,1fr)) } .pointErrorRatios > :last-child { grid-column:1/-1 } }
+@media (min-width:650px) { .pointErrorRatios { grid-template-columns:repeat(3,minmax(0,1fr)) } }
 </style>
 </head>
 <body>
 
 <header>
  <h1>Volleyball Match Tracker</h1>
- <small id="saveState">Offline</small>
+ <small id="saveState" role="status" aria-live="polite">Offline</small>
 </header>
 
 <nav>
@@ -323,10 +691,12 @@ body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
  </div>
  <div id="stage"></div>
  <div class="grid2 manualPoints">
-  <button class="green" onclick="manualPoint('us','Gegnerfehler')">Gegnerfehler<span>+1 Punkt für uns</span></button>
-  <button class="red" onclick="manualPoint('opp','Eigenfehler')">Eigenfehler<span>+1 Punkt für Gegner</span></button>
+  <button class="green" onclick="manualPoint('us','Gegnerfehler','opponentError')">Gegnerfehler<span>+1 Punkt für uns</span></button>
+  <button class="red" onclick="manualPoint('opp','Eigenfehler','ownError')">Eigenfehler<span>+1 Punkt für Gegner</span></button>
+  <button class="pointWin" onclick="manualPoint('us','Unser Punkt','ownPoint')">Unser Punkt<span>Ohne Spielerin</span></button>
+  <button class="pointLoss" onclick="manualPoint('opp','Gegnerpunkt','opponentPoint')">Gegnerpunkt<span>Kein Eigenfehler</span></button>
  </div>
- <div id="feedback">Bereit zur Erfassung</div>
+ <div id="feedback" role="status" aria-live="polite">Bereit zur Erfassung</div>
  <button onclick="undo()">Letzte Aktion rückgängig</button>
 </section>
 
@@ -375,7 +745,7 @@ body.liveMode main{overflow-y:auto;overscroll-behavior:contain}
  </div>
  <div id="modalContent"></div>
 </dialog>
-<div id="toast"></div>
+<div id="toast" role="alert"></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -388,6 +758,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
 }[c]));
 const key='volleyball_tracker_data';
 const positions=['4','3','2','5','6','1'];
+const rearPositions=['1','5','6'];
 const categories={
  simple:'Allgemeine Erfassung',
  service:'Aufschlag',
@@ -444,6 +815,8 @@ let db={teams:[],players:[],matches:[]};
 let current=null,chosen=null,chosenAction=null;
 let page='teams',wakeLock=null;
 let lastTap=0;
+let courtHold=null,suppressCourtClick=null;
+const holdDelay=500;
 // Erfassungsmodus dauerhaft speichern; ungültige Altwerte abfangen.
 let captureMode = 'simple';
 try { if(localStorage.getItem('volleyball_capture_mode')==='advanced') captureMode='advanced'; } catch(e) {}
@@ -473,6 +846,10 @@ function migrate(){
   m.controls=m.controls||[];
   m.sets=m.sets||[{number:1,us:0,opp:0,closed:false}];
   m.roster.forEach(p=>p.playerId=p.playerId||p.id);
+  // Additive fields: older games retain their original lineups and historical
+  // manual substitutions. Never infer a Libero from an old manual change.
+  m.liberoIds=Array.isArray(m.liberoIds)?[...new Set(m.liberoIds)].filter(id=>m.roster.some(p=>p.playerId===id)).slice(0,2):[];
+  if(!m.liberoActive||typeof m.liberoActive!=='object'||Array.isArray(m.liberoActive))m.liberoActive={};
   m.sets.forEach(s=>{
    if(!(s.number in m.initialServe))
     m.initialServe[s.number]=null;
@@ -488,24 +865,86 @@ function migrate(){
   });
  });
 }
+// Backup validation is deliberately compatible with optional fields in older versions.
+// IDs are used in selectors and inline handlers; reject unsafe values from imports.
+let storageReadFailed=false,lastSaveOk=true;
+const backupObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const backupId=v=>typeof v==='string'&&/^[A-Za-z0-9._:-]{1,128}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
+const backupIndex=v=>Number.isSafeInteger(v)&&v>=0;
+function validateBackup(d){
+ const bad=()=>{throw new Error('Ungültige Sicherungsstruktur')};
+ const entries=(v,check,optional=false)=>{
+  if(v==null&&optional)return;
+  if(!Array.isArray(v)||v.some(x=>!check(x)))bad();
+ };
+ const ids=(items,get)=>{const a=items.map(get);if(new Set(a).size!==a.length)bad()};
+ const line=l=>backupObject(l)&&Object.entries(l).every(([pos,id])=>positions.includes(pos)&&backupId(id));
+ const lines=v=>v==null||(backupObject(v)&&Object.entries(v).every(([set,l])=>/^\d+$/.test(set)&&line(l)));
+ if(!backupObject(d))bad();
+ entries(d.teams,t=>backupObject(t)&&backupId(t.id)&&(t.players==null||Array.isArray(t.players)&&t.players.every(backupId))&&(t.jerseyNumbers==null||backupObject(t.jerseyNumbers)));
+ entries(d.players,p=>backupObject(p)&&backupId(p.id));
+ entries(d.matches,m=>backupObject(m)&&backupId(m.id));
+ ids(d.teams,t=>t.id);ids(d.players,p=>p.id);ids(d.matches,m=>m.id);
+ for(const m of d.matches){
+  if(m.teamId!=null&&!backupId(m.teamId))bad();
+  if(m.bestOf!=null&&![3,5].includes(m.bestOf))bad();
+  if(m.currentSet!=null&&(!backupIndex(m.currentSet)||m.currentSet<1))bad();
+  entries(m.roster,p=>backupObject(p)&&backupId(p.playerId||p.id),true);
+  ids(m.roster||[],p=>p.playerId||p.id);
+  entries(m.sets,x=>backupObject(x)&&backupIndex(x.number)&&x.number>0&&backupIndex(x.us)&&backupIndex(x.opp)&&(x.serve==null||['us','opp'].includes(x.serve)),true);
+  ids(m.sets||[],x=>x.number);
+  if((m.sets||[]).some(x=>x.closed!=null&&typeof x.closed!=='boolean'))bad();
+  if(m.sets?.length&&m.currentSet!=null&&!m.sets.some(x=>x.number===m.currentSet))bad();
+  if(!lines(m.lineups)||!lines(m.initialLineups))bad();
+  if(m.initialServe!=null&&(!backupObject(m.initialServe)||Object.values(m.initialServe).some(v=>v!=null&&!['us','opp'].includes(v))))bad();
+  if(m.legacyRotationSets!=null&&(!Array.isArray(m.legacyRotationSets)||!m.legacyRotationSets.every(backupIndex)))bad();
+  if(m.sets!=null&&m.sets.length===0)bad();
+  if(m.sets==null&&((m.currentSet!=null&&m.currentSet!==1)||[...(m.events||[]),...(m.controls||[]),...(m.substitutions||[])].some(e=>e?.set!==1)))bad();
+  entries(m.events,e=>backupObject(e)&&backupId(e.id)&&backupIndex(e.set)&&e.set>0&&(!m.sets||m.sets.some(x=>x.number===e.set))&&['point','error','positive','neutral'].includes(e.result)&&(e.playerId==null||e.playerId===''||backupId(e.playerId))&&(e.lineupBefore==null||line(e.lineupBefore))&&(e.lineupAfter==null||line(e.lineupAfter)),true);
+  ids(m.events||[],e=>e.id);
+  for(const e of m.events||[]){
+   if(e.rally!=null&&!backupIndex(e.rally))bad();
+   if(e.quality!=null&&(!Number.isFinite(e.quality)||e.quality<0||e.quality>4))bad();
+   for(const score of [e.before,e.after])if(score!=null&&(!backupObject(score)||!backupIndex(score.us)||!backupIndex(score.opp)))bad();
+  }
+  entries(m.controls,c=>backupObject(c)&&backupIndex(c.set)&&c.set>0&&backupIndex(c.at)&&(c.lineup==null||line(c.lineup))&&(c.position==null||positions.includes(String(c.position)))&&(c.in==null||backupId(c.in)),true);
+  entries(m.substitutions,c=>backupObject(c)&&backupIndex(c.set)&&c.set>0&&(c.at==null||backupIndex(c.at))&&(c.position==null||positions.includes(String(c.position)))&&(c.in==null||backupId(c.in))&&(c.out==null||backupId(c.out)),true);
+  for(const c of m.controls||[]){
+   if(c.id!=null&&!backupId(c.id))bad();
+   if(['liberoIn','liberoOut'].includes(c.type)&&(!backupId(c.id)||!backupId(c.liberoId)||!backupId(c.replacedId)))bad();
+  }
+  if(m.liberoActive!=null&&(!backupObject(m.liberoActive)||Object.entries(m.liberoActive).some(([set,a])=>!/^\d+$/.test(set)||!backupObject(a)||!backupId(a.liberoId)||!backupId(a.replacedId))))bad();
+  // New optional data must not prevent older snapshots from being imported.
+  if(m.liberoIds!=null&&(!Array.isArray(m.liberoIds)||m.liberoIds.length>2||!m.liberoIds.every(backupId)))bad();
+  if(m.bestOf==null)m.bestOf=5;
+  if(m.currentSet==null)m.currentSet=m.sets?.[0]?.number||1;
+ }
+ return d;
+}
 function load(){
+ const previous=db;
  try{
-  const d=JSON.parse(localStorage.getItem(key));
-  if(d&&Array.isArray(d.teams)&&Array.isArray(d.players)
-    &&Array.isArray(d.matches))db=d;
- }catch(e){notify('Gespeicherte Daten konnten nicht gelesen werden.')}
- migrate();
- current=db.currentMatch||db.matches.at(-1)?.id||null;
+  const raw=localStorage.getItem(key);
+  if(raw!==null){db=validateBackup(JSON.parse(raw));migrate();}
+  else migrate();
+  storageReadFailed=false;
+  current=db.matches.some(m=>m.id===db.currentMatch)?db.currentMatch:db.matches.at(-1)?.id||null;
+ }catch(e){
+  db=previous;current=null;storageReadFailed=true;lastSaveOk=false;
+  $('saveState').textContent='Speicherfehler';
+  notify('Gespeicherte Daten nicht lesbar. Sie bleiben geschützt – bitte eine Sicherung wiederherstellen.');
+ }
 }
 function save(){
  db.currentMatch=current;
  try{
+  if(storageReadFailed)throw Error('Vorhandene Daten geschützt');
   localStorage.setItem(key,JSON.stringify(db));
-  $('saveState').textContent='Gespeichert';
+  $('saveState').textContent='Gespeichert';lastSaveOk=true;
   return true;
  }catch(e){
-  $('saveState').textContent='Speicherfehler';
-  notify('Speicherfehler – bitte JSON-Sicherung erstellen.');
+  $('saveState').textContent='Speicherfehler';lastSaveOk=false;
+  notify(storageReadFailed?'Vorhandene Daten geschützt – bitte eine Sicherung wiederherstellen.':'Speicherfehler – bitte JSON-Sicherung erstellen.');
   return false;
  }
 }
@@ -516,7 +955,7 @@ function notify(text){
  notify.timer=setTimeout(()=>$('toast').style.display='none',2300);
 }
 function feedback(text){
- $('feedback').textContent=text;
+ $('feedback').textContent=lastSaveOk?text:text.replace(' gespeichert','')+' · Nicht gespeichert – JSON-Sicherung erstellen';
  $('feedback').classList.remove('flash');
  void $('feedback').offsetWidth;
  $('feedback').classList.add('flash');
@@ -531,7 +970,32 @@ const matchAborted=m=>Boolean(m.abortedAt);
 const setAborted=s=>Boolean(s.abortedAt);
 const setStatus=s=>setAborted(s)?'Abgebrochen':s.closed?'Beendet':'Offen';
 const matchStatus=m=>matchAborted(m)?'Abgebrochen':m.sets.filter(s=>s.closed&&!setAborted(s)&&s.us>s.opp).length>=Math.ceil(m.bestOf/2)||m.sets.filter(s=>s.closed&&!setAborted(s)&&s.opp>s.us).length>=Math.ceil(m.bestOf/2)?'Beendet':'Offen';
-const lineup=m=>m.lineups[m.currentSet]||{};
+const regularLineup=m=>m.lineups[m.currentSet]||{};
+const activeLibero=(m,n=m.currentSet)=>m.liberoActive?.[n]||null;
+const positionOf=(l,id)=>positions.find(p=>l[p]===id);
+const configuredLiberos=m=>Array.isArray(m.liberoIds)?m.liberoIds:[];
+const isConfiguredLibero=(m,id)=>configuredLiberos(m).includes(id);
+function validLibero(m,l,a){
+ if(!a||!isConfiguredLibero(m,a.liberoId)||a.liberoId===a.replacedId)return false;
+ return rearPositions.includes(positionOf(l,a.replacedId))&&!Object.values(l).includes(a.liberoId);
+}
+function effectiveLineup(m,l,a){
+ if(!validLibero(m,l,a))return l;
+ return {...l,[positionOf(l,a.replacedId)]:a.liberoId};
+}
+const lineup=m=>effectiveLineup(m,regularLineup(m),activeLibero(m));
+function setActiveLibero(m,a,n=m.currentSet){
+ m.liberoActive=m.liberoActive||{};
+ if(a)m.liberoActive[n]=a;
+ else delete m.liberoActive[n];
+}
+function rotationTransition(m,l,a){
+ const next=rotateLineup(l);
+ const returned=a&&!validLibero(m,next,a)?
+  {...a,position:positionOf(l,a.replacedId)||'',reason:'rotation'}:null;
+ return {l:next,a:returned?null:a,returned};
+}
+function activeAfterLineup(m,l,a){return validLibero(m,l,a)?a:null;}
 const nameOf=(m,id)=>m.roster.find(p=>p.playerId===id)?.name||
  player(id)?.name||'Unbekannt';
 const numberOf=(m,id)=>m.roster.find(p=>p.playerId===id)?.number||'–';
@@ -563,8 +1027,10 @@ function showPage(p){
  document.body.classList.toggle('liveMode',p==='live');
  document.querySelectorAll('section').forEach(s=>
   s.classList.toggle('active',s.id===p));
- document.querySelectorAll('nav button').forEach(b=>
-  b.classList.toggle('active',b.dataset.page===p));
+ document.querySelectorAll('nav button').forEach(b=>{
+  b.classList.toggle('active',b.dataset.page===p);
+  b.setAttribute('aria-current',b.dataset.page===p?'page':'false');
+ });
  if(p==='teams')renderTeams();
  if(p==='match')renderMatch();
  if(p==='live'){renderLive();keepAwake()}
@@ -719,8 +1185,10 @@ function prepareRoster(){
   return `<div class="item grid2">
   <label><input style="width:auto" type="checkbox"
   data-roster="${id}" checked> ${esc(p.name)}</label>
-  <input type="number" min="1" data-number="${id}"
-  value="${esc(t.jerseyNumbers[id]||p.number)}"></div>`;
+  <input type="number" min="1" data-number="${id}" aria-label="Trikotnummer für ${esc(p.name)}"
+  value="${esc(t.jerseyNumbers[id]||p.number)}">
+  <label class="libero-label"><input style="width:auto" type="checkbox"
+  data-libero="${id}"> Libero</label></div>`;
  }).join('');
 }
 function startMatch(){
@@ -737,6 +1205,10 @@ function startMatch(){
   return notify('Spielkader und Nummern festlegen.');
  if(new Set(roster.map(p=>Number(p.number))).size!==roster.length)
   return notify('Doppelte Trikotnummern im Spielkader.');
+ const liberoIds=[...document.querySelectorAll('[data-libero]:checked')].map(c=>c.dataset.libero);
+ if(liberoIds.length>2)return notify('Höchstens zwei Liberos festlegen.');
+ if(liberoIds.some(id=>!roster.some(p=>p.playerId===id)))
+  return notify('Liberos müssen im Spielkader ausgewählt sein.');
  const m={
   id:uid(),teamId:t.id,team:t.name,opponent,
   date:$('matchDate').value,
@@ -744,7 +1216,7 @@ function startMatch(){
   currentSet:1,roster,events:[],
   sets:[{number:1,us:0,opp:0,closed:false,serve:null}],
   lineups:{1:{}},initialLineups:{1:{}},
-  initialServe:{1:null},substitutions:[],controls:[]
+  initialServe:{1:null},substitutions:[],controls:[],liberoIds,liberoActive:{}
  };
  db.matches.push(m);current=m.id;
  chosen=null;chosenAction=null;
@@ -753,18 +1225,19 @@ function startMatch(){
 
 function setupLineup(){
  if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
- const m=game(),l=lineup(m);
+ const m=game(),l=regularLineup(m);
  modal('Aufstellung – Satz '+m.currentSet,`
  <div class="grid3">
  ${positions.map(pos=>`
  <label>Position ${pos}
  <select data-lineup="${pos}" onchange="refreshLineupOptions()">
  <option value="">Nicht besetzt</option>
- ${m.roster.map(p=>`<option value="${p.playerId}"
+ ${m.roster.filter(p=>!isConfiguredLibero(m,p.playerId)).map(p=>`<option value="${p.playerId}"
  ${l[pos]===p.playerId?'selected':''}>
  #${esc(p.number)} ${esc(p.name)}</option>`).join('')}
  </select></label>`).join('')}
  </div>
+ ${configuredLiberos(m).length?'<p class="muted">Die reguläre Aufstellung enthält keine Liberos. Den Libero im Live-Modus an Position 1, 5 oder 6 einsetzen.</p>':''}
  <h3>Erstes Aufschlagrecht</h3>
  <select id="firstServe">
  <option value="">Unbekannt</option>
@@ -784,7 +1257,7 @@ function refreshLineupOptions(){
   const own=selected[index];
   const occupied=new Set(selected.filter((id,j)=>j!==index&&id));
   select.replaceChildren(new Option('Nicht besetzt',''));
-  m.roster.filter(p=>p.playerId===own||!occupied.has(p.playerId))
+  m.roster.filter(p=>!isConfiguredLibero(m,p.playerId)&&(p.playerId===own||!occupied.has(p.playerId)))
    .forEach(p=>select.add(new Option('#'+p.number+' '+p.name,p.playerId)));
   select.value=own;
  });
@@ -797,8 +1270,10 @@ function saveLineup(){
  });
  if(new Set(Object.values(l)).size!==Object.values(l).length)
   return notify('Spielerin mehrfach aufgestellt.');
+ if(Object.values(l).some(id=>isConfiguredLibero(m,id)))
+  return notify('Liberos bitte erst im Live-Modus einwechseln.');
  const serve=$('firstServe').value||null;
- if(!m.events.some(e=>e.set===m.currentSet)){
+ if(!m.events.some(e=>e.set===m.currentSet)&&!m.controls.some(c=>c.set===m.currentSet)){
   m.initialLineups[m.currentSet]=clone(l);
   m.initialServe[m.currentSet]=serve;
  }else{
@@ -807,7 +1282,7 @@ function saveLineup(){
    type:'lineup',lineup:clone(l),serve
   });
  }
- m.lineups[m.currentSet]=l;s.serve=serve;
+ m.lineups[m.currentSet]=l;setActiveLibero(m,activeAfterLineup(m,l,activeLibero(m)));s.serve=serve;
  chosen=null;chosenAction=null;
  save();closeModal();renderLive();
 }
@@ -833,39 +1308,41 @@ function setServe(serve){
 }
 function manualRotate(){
  if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
- const m=game();
- m.lineups[m.currentSet]=rotateLineup(lineup(m));
- m.controls.push({
-  id:uid(),set:m.currentSet,at:m.events.length,type:'rotate'
- });
+ const m=game(),transition=rotationTransition(m,regularLineup(m),activeLibero(m));
+ m.lineups[m.currentSet]=transition.l;
+ setActiveLibero(m,transition.a);
+ const control={id:uid(),set:m.currentSet,at:m.events.length,type:'rotate'};
+ if(transition.returned)control.liberoReturn=transition.returned;
+ m.controls.push(control);
  save();closeModal();renderLive();
+ if(transition.returned)feedback('Rotation · Libero automatisch zurückgewechselt');
 }
 function substituteMenu(){
  if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
- const m=game(),l=lineup(m);
+ const m=game(),l=regularLineup(m),a=activeLibero(m);
  modal('Spielerinnenwechsel',`
  <label>Position<select id="subPosition">
- ${positions.filter(pos=>l[pos]).map(pos=>
+ ${positions.filter(pos=>l[pos]&&l[pos]!==a?.replacedId).map(pos=>
  `<option value="${pos}">Pos. ${pos} · ${esc(nameOf(m,l[pos]))}</option>`).join('')}
  </select></label>
  <label>Einwechselspielerin<select id="subPlayer">
- ${m.roster.filter(p=>!Object.values(l).includes(p.playerId))
+ ${m.roster.filter(p=>!Object.values(l).includes(p.playerId)&&!isConfiguredLibero(m,p.playerId))
  .map(p=>`<option value="${p.playerId}">#${esc(p.number)} ${esc(p.name)}</option>`).join('')}
  </select></label>
- <label>Wechselart<select id="subType">
- <option value="regular">Regulärer Wechsel</option>
- <option value="libero">Libero-Wechsel</option>
- </select></label>
- <button class="full green" onclick="substitute()">Wechsel speichern</button>`);
+ <button class="full green" onclick="substitute()">Wechsel speichern</button>
+ <button class="full" onclick="liberoMenu()">Libero wechseln</button>`);
 }
 function substitute(){
  if(matchAborted(game())||setOf(game()).closed)return notify('Satz oder Spiel abgeschlossen.');
  const m=game(),pos=$('subPosition').value,id=$('subPlayer').value;
- if(!pos||!id)return notify('Position und Spielerin auswählen.');
- const l=lineup(m);
+ const l=regularLineup(m);
+ if(!positions.includes(pos)||!l[pos]||!id||!m.roster.some(p=>p.playerId===id))
+  return notify('Position und Spielerin auswählen.');
+ if(l[pos]===activeLibero(m)?.replacedId)return notify('Libero zuerst zurückwechseln.');
+ if(Object.values(l).includes(id)||isConfiguredLibero(m,id))return notify('Diese Spielerin ist nicht für einen regulären Wechsel verfügbar.');
  const change={
   id:uid(),set:m.currentSet,position:pos,
-  out:l[pos],in:id,type:$('subType').value,
+  out:l[pos],in:id,type:'regular',
   time:new Date().toISOString(),at:m.events.length
  };
  m.substitutions.push(change);
@@ -873,6 +1350,134 @@ function substitute(){
  l[pos]=id;m.lineups[m.currentSet]=l;
  chosen=null;chosenAction=null;
  save();closeModal();renderLive();
+}
+function configureLiberos(){
+ const m=game();
+ if(!m||matchAborted(m)||setOf(m).closed)return notify('Satz abgeschlossen.');
+ if(m.controls.some(c=>c.type==='liberoIn'||c.type==='liberoOut'))
+  return notify('Liberos können nach einem erfassten Libero-Wechsel nicht mehr für dieses Spiel geändert werden.');
+ modal('Liberos festlegen',`
+ <p>Bis zu zwei Spielerinnen aus dem Spielkader. Liberos sind nicht Teil der regulären Aufstellung.</p>
+ ${m.roster.map(p=>`<label class="libero-label"><input style="width:auto" type="checkbox"
+ data-matchlibero="${esc(p.playerId)}" ${isConfiguredLibero(m,p.playerId)?'checked':''}>
+ #${esc(p.number)} ${esc(p.name)}</label>`).join('')}
+ <button class="full green" onclick="saveLiberos()">Liberos speichern</button>`);
+}
+function saveLiberos(){
+ const m=game();
+ if(!m||matchAborted(m)||setOf(m).closed||m.controls.some(c=>c.type==='liberoIn'||c.type==='liberoOut'))
+  return notify('Liberos können nicht mehr geändert werden.');
+ const ids=[...document.querySelectorAll('[data-matchlibero]:checked')].map(c=>c.dataset.matchlibero);
+ if(ids.length>2||ids.some(id=>!m.roster.some(p=>p.playerId===id)))
+  return notify('Höchstens zwei Liberos aus dem Kader festlegen.');
+ if(ids.some(id=>Object.values(regularLineup(m)).includes(id)))
+  return notify('Die gewählte Spielerin zuerst aus der regulären Aufstellung nehmen.');
+ m.liberoIds=ids;save();closeModal();renderLive();
+ feedback(ids.length?'Liberos gespeichert':'Keine Liberos festgelegt');
+}
+function canChangeLibero(m){
+ if(!m||matchAborted(m)||setOf(m).closed)return false;
+ if(m.legacyRotationSets?.includes(m.currentSet)){
+  notify('Libero-Logik in diesem historischen Satz nicht rekonstruierbar.');
+  return false;
+ }
+ return true;
+}
+function applyLiberoControl(m,l,a,c){
+ // Controls are anchored to the replaced regular player, not to a historical
+ // position; correction-driven replay must not swap somebody else.
+ if(c.type==='liberoIn'){
+  if(a)return a;
+  const candidate={liberoId:c.liberoId,replacedId:c.replacedId};
+  return validLibero(m,l,candidate)?candidate:null;
+ }
+ if(c.type==='liberoOut'&&a?.liberoId===c.liberoId&&a?.replacedId===c.replacedId)return null;
+ return a;
+}
+function commitLibero(m,pos,id=null){
+ if(!canChangeLibero(m))return false;
+ const l=regularLineup(m),a=activeLibero(m),replacedId=l[pos];
+ if(!rearPositions.includes(pos)||!replacedId)return notify('Nur besetzte Hinterfeldpositionen sind möglich.'),false;
+ if(a&&a.replacedId!==replacedId)return notify('Zuerst den bereits eingewechselten Libero zurückwechseln.'),false;
+ if(!a&&!validLibero(m,l,{liberoId:id,replacedId}))return notify('Libero ist nicht verfügbar.'),false;
+ const next=a?null:{liberoId:id,replacedId};
+ const c={id:uid(),set:m.currentSet,at:m.events.length,type:a?'liberoOut':'liberoIn',
+  liberoId:a?.liberoId||id,replacedId,position:pos,time:new Date().toISOString()};
+ m.controls.push(c);
+ m.substitutions.push({...c,out:a?.liberoId||replacedId,in:a?replacedId:id});
+ setActiveLibero(m,next);
+ chosen=null;chosenAction=null;
+ save();closeModal();renderLive();
+ feedback(a?'Libero zurückgewechselt':'Libero eingewechselt · '+nameOf(m,id));
+ return true;
+}
+function toggleLibero(pos){
+ const m=game();
+ if(!canChangeLibero(m))return;
+ const l=regularLineup(m),a=activeLibero(m),ids=configuredLiberos(m);
+ if(!rearPositions.includes(pos)||!l[pos])return notify('Nur besetzte Hinterfeldpositionen sind möglich.');
+ if(a)return commitLibero(m,pos);
+ if(!ids.length)return configureLiberos();
+ const available=ids.filter(id=>validLibero(m,l,{liberoId:id,replacedId:l[pos]}));
+ if(available.length===1)return commitLibero(m,pos,available[0]);
+ if(!available.length)return notify('Kein Libero verfügbar.');
+ modal('Libero auswählen',available.map(id=>`<button class="full"
+ data-libero-choice="${esc(id)}" onclick="confirmLiberoChoice(this,'${pos}')">
+ #${esc(numberOf(m,id))} ${esc(nameOf(m,id))}</button>`).join(''));
+}
+function confirmLiberoChoice(button,pos){commitLibero(game(),pos,button.dataset.liberoChoice);}
+function liberoMenu(){
+ const m=game();
+ if(!canChangeLibero(m))return;
+ if(!configuredLiberos(m).length)return configureLiberos();
+ const l=regularLineup(m),a=activeLibero(m);
+ modal('Libero wechseln',rearPositions.filter(pos=>l[pos]&&(!a||a.replacedId===l[pos])).map(pos=>`
+ <button class="full" onclick="toggleLibero('${pos}')">Position ${pos} ·
+ ${esc(nameOf(m,l[pos]))} · ${a?'Zurückwechseln':'Libero einwechseln'}</button>`).join('')||'Keine Hinterfeldposition verfügbar.');
+}
+// A long press is committed on release after at least 500 ms, not while
+// scrolling or after a cancelled pointer. Suppress the synthetic click.
+function cancelCourtHold(event){
+ if(!courtHold||(event&&event.pointerId!==courtHold.pointerId))return;
+ clearTimeout(courtHold.timer);
+ courtHold.button.classList.remove('long-press-active');
+ courtHold=null;
+}
+function startCourtHold(event,pos,button){
+ if(event.button!==0)return;
+ cancelCourtHold();
+ suppressCourtClick=null;
+ if(!rearPositions.includes(pos))return;
+ const m=game();
+ courtHold={pointerId:event.pointerId,pos,button,x:event.clientX,y:event.clientY,
+  start:Date.now(),matchId:m?.id,set:m?.currentSet,playerId:m?regularLineup(m)[pos]:null};
+ const hold=courtHold;
+ hold.timer=setTimeout(()=>{if(courtHold===hold&&button.isConnected)button.classList.add('long-press-active');},holdDelay);
+}
+function moveCourtHold(event){
+ if(courtHold&&event.pointerId===courtHold.pointerId&&Math.hypot(event.clientX-courtHold.x,event.clientY-courtHold.y)>12)
+  cancelCourtHold(event);
+}
+function endCourtHold(event){
+ if(!courtHold||event.pointerId!==courtHold.pointerId)return;
+ const hold=courtHold,m=game();
+ const long=Date.now()-hold.start>=holdDelay&&Math.hypot(event.clientX-hold.x,event.clientY-hold.y)<=12&&
+  hold.button.isConnected&&m?.id===hold.matchId&&m?.currentSet===hold.set&&
+  regularLineup(m)[hold.pos]===hold.playerId;
+ cancelCourtHold(event);
+ if(long){
+  suppressCourtClick={pos:hold.pos,until:Date.now()+1000};
+  event.preventDefault();
+  toggleLibero(hold.pos);
+ }
+}
+function courtClick(event,pos){
+ if(event.detail!==0&&suppressCourtClick?.pos===pos&&Date.now()<suppressCourtClick.until){
+  suppressCourtClick=null;event.preventDefault();return;
+ }
+ suppressCourtClick=null;
+ const m=game(),id=m?lineup(m)[pos]:null;
+ if(id)choosePlayer(id);else setupLineup();
 }
 function bench(){
  const m=game();
@@ -931,13 +1536,18 @@ function renderLive(){
   <small>1 / ${captureMode==='simple'?2:3} · Spielerin auswählen</small>
   <div class="court">
   ${positions.map(pos=>`
-  <button class="${pos==='1'&&s.serve==='us'?'serving':''}"
-  onclick="${l[pos]?`choosePlayer('${l[pos]}')`:'setupLineup()'}">
+  <button class="${pos==='1'&&s.serve==='us'?'serving':''} ${l[pos]&&activeLibero(m)?.liberoId===l[pos]?'libero-active':''}"
+  data-court-pos="${pos}" onclick="courtClick(event,'${pos}')"
+  onpointerdown="startCourtHold(event,'${pos}',this)" onpointerup="endCourtHold(event)"
+  onpointermove="moveCourtHold(event)" onpointercancel="cancelCourtHold(event)" onpointerleave="cancelCourtHold(event)"
+  oncontextmenu="if(['1','5','6'].includes('${pos}'))event.preventDefault()">
   <small>Position ${pos}</small>
   <strong>${l[pos]?'#'+esc(numberOf(m,l[pos])):'+'}</strong>
   <small>${l[pos]?esc(nameOf(m,l[pos])):'Zuweisen'}</small>
+  ${l[pos]&&activeLibero(m)?.liberoId===l[pos]?'<small class="liberoBadge">LIBERO</small>':''}
   </button>`).join('')}
   </div>
+  ${configuredLiberos(m).length?'<small class="longPressHint">Libero: Hinterfeldposition kurz halten (½ Sek.) und loslassen.</small>':''}
   <div class="grid2">
   <button onclick="bench()">Gesamter Kader</button>
   <button onclick="substituteMenu()">Auswechseln</button>
@@ -986,14 +1596,15 @@ function record(i){
   id:uid(),set:m.currentSet,rally:nextRally(m),
   playerId:chosen,category:chosenAction,
   detail:r[0],result:r[1],quality:r[2],
+  pointOrigin:r[1]==='point'?'ownPoint':r[1]==='error'?'ownError':null,
   time:new Date().toISOString()
  };
  const text='#'+numberOf(m,chosen)+' · '+(chosenAction==='simple'?'':categories[chosenAction]+' · ')+r[0];
  const rotated=appendEvent(m,e);
  chosen=null;chosenAction=null;
- renderLive();feedback(text+' gespeichert'+(rotated?' · Rotation ↻':''));
+ renderLive();feedback(text+' gespeichert'+(rotated?' · Rotation ↻':'')+(e.liberoReturn?' · Libero automatisch zurückgewechselt':''));
 }
-function manualPoint(who,detail){
+function manualPoint(who,detail,origin){
  if(Date.now()-lastTap<250)return;
  const m=game(),s=setOf(m);
  if(matchAborted(m)||s.closed)return notify('Satz abgeschlossen.');
@@ -1002,10 +1613,11 @@ function manualPoint(who,detail){
   id:uid(),set:m.currentSet,rally:nextRally(m),
   playerId:null,category:'manual',
   result:who==='us'?'point':'error',
+  pointOrigin:scoringOrigin({result:who==='us'?'point':'error',category:'manual',detail,pointOrigin:origin}),
   detail,quality:null,time:new Date().toISOString()
  });
  chosen=null;chosenAction=null;
- renderLive();feedback(detail+' gespeichert'+(rotated?' · Rotation ↻':''));
+ renderLive();feedback(detail+' gespeichert'+(rotated?' · Rotation ↻':'')+(m.events.at(-1)?.liberoReturn?' · Libero automatisch zurückgewechselt':''));
 }
 function appendEvent(m,e){
  const s=setOf(m);
@@ -1016,8 +1628,12 @@ function appendEvent(m,e){
  e.lineupBefore=clone(lineup(m));
  if(e.result==='point'){
   s.us++;
-  if(rotated)
-   m.lineups[m.currentSet]=rotateLineup(lineup(m));
+  if(rotated){
+   const transition=rotationTransition(m,regularLineup(m),activeLibero(m));
+   m.lineups[m.currentSet]=transition.l;
+   setActiveLibero(m,transition.a);
+   if(transition.returned)e.liberoReturn=transition.returned;
+  }
   s.serve='us';
  }
  if(e.result==='error'){s.opp++;s.serve='opp'}
@@ -1033,34 +1649,50 @@ function checkSet(m,s){
  s.closed=setAborted(s)||Math.max(s.us,s.opp)>=target&&Math.abs(s.us-s.opp)>=2;
 }
 function replay(m,onlySet){
+ const bySet=new Map();
+ for(const c of m.controls){
+  if(!bySet.has(c.set))bySet.set(c.set,new Map());
+  const at=bySet.get(c.set);if(!at.has(c.at))at.set(c.at,[]);at.get(c.at).push(c);
+ }
  m.sets.forEach(s=>{
   if(onlySet!=null&&s.number!==onlySet)return;
   const legacy=m.legacyRotationSets?.includes(s.number);
-  let l=clone(m.initialLineups[s.number]||{});
+  let l=clone(m.initialLineups[s.number]||{}),a=null;
   let serve=m.initialServe[s.number]||null;
   let us=0,opp=0,rally=1;
   const apply=c=>{
-   if(c.type==='lineup'){l=clone(c.lineup);serve=c.serve}
-   if(c.type==='rotate')l=rotateLineup(l);
+   if(c.type==='lineup'){l=clone(c.lineup);serve=c.serve;a=activeAfterLineup(m,l,a)}
+   if(c.type==='rotate'){
+    const transition=rotationTransition(m,l,a);l=transition.l;a=transition.a;
+    if(!legacy){if(transition.returned)c.liberoReturn=transition.returned;else delete c.liberoReturn;}
+   }
    if(c.type==='serve')serve=c.serve;
-   if(c.type==='substitution')l[c.position]=c.in;
+   if(c.type==='substitution'){l[c.position]=c.in;a=activeAfterLineup(m,l,a);}
+   if(c.type==='liberoIn'||c.type==='liberoOut'){
+    const next=applyLiberoControl(m,l,a,c);
+    if(!legacy)c.unresolved=next===a;
+    a=next;
+   }
   };
   for(let i=0;i<=m.events.length;i++){
-   m.controls.filter(c=>c.set===s.number&&c.at===i).forEach(apply);
+   (bySet.get(s.number)?.get(i)||[]).forEach(apply);
    const e=m.events[i];
    if(!e||e.set!==s.number)continue;
    e.rally=rally;e.before={us,opp};
-   if(!legacy){e.serveBefore=serve;e.lineupBefore=clone(l);}
+   if(!legacy){e.serveBefore=serve;e.lineupBefore=clone(effectiveLineup(m,l,a));delete e.liberoReturn;}
    if(e.result==='point'){
     us++;rally++;
-    if(serve==='opp')l=rotateLineup(l);
+    if(serve==='opp'){
+     const transition=rotationTransition(m,l,a);l=transition.l;a=transition.a;
+     if(!legacy&&transition.returned)e.liberoReturn=transition.returned;
+    }
     serve='us';
    }
    if(e.result==='error'){opp++;rally++;serve='opp'}
-   e.after={us,opp};if(!legacy)e.lineupAfter=clone(l);
+   e.after={us,opp};if(!legacy)e.lineupAfter=clone(effectiveLineup(m,l,a));
   }
   s.us=us;s.opp=opp;s.serve=serve;
-  if(!legacy)m.lineups[s.number]=l;
+  if(!legacy){m.lineups[s.number]=l;setActiveLibero(m,a,s.number);}
   checkSet(m,s);
  });
 }
@@ -1075,15 +1707,41 @@ function removeEvent(id){
 }
 function undo(){
  const m=game(),e=m.events.at(-1);
+ const latestControl=m.controls.at(-1);
+ if(latestControl?.set===m.currentSet&&latestControl.at===m.events.length&&['liberoIn','liberoOut'].includes(latestControl.type)){
+  removeLiberoControl(latestControl.id,false);feedback('Letzten Libero-Wechsel rückgängig gemacht');return;
+ }
  if(!e)return notify('Keine Aktion vorhanden.');
  if(e.set!==m.currentSet)return notify('Letzte Aktion liegt in einem anderen Satz. Bitte Protokoll verwenden.');
  removeEvent(e.id);
  chosen=null;chosenAction=null;renderLive();
  feedback('Letzte Aktion rückgängig gemacht');
 }
+function removeLiberoControl(id,confirmDelete=true){
+ const m=game(),c=m?.controls.find(x=>x.id===id&&['liberoIn','liberoOut'].includes(x.type));
+ if(!c)return;
+ if(confirmDelete&&!confirm('Libero-Wechsel löschen und Aufstellung neu berechnen?'))return;
+ m.controls=m.controls.filter(x=>x.id!==id);
+ m.substitutions=m.substitutions.filter(x=>x.id!==id);
+ replay(m,c.set);save();chosen=null;chosenAction=null;renderLive();
+ if(confirmDelete)openLog();
+}
+function liberoLog(m){
+ const controls=m.controls.filter(c=>['liberoIn','liberoOut'].includes(c.type)||c.liberoReturn);
+ const events=m.events.filter(e=>e.liberoReturn);
+ if(!controls.length&&!events.length)return '';
+ const rows=controls.map(c=>({at:c.at,order:0,html:c.liberoReturn?
+  `<div class="item"><small>Satz ${c.set} · Rotationskorrektur</small><br>Libero automatisch zurückgewechselt: #${esc(numberOf(m,c.liberoReturn.liberoId))}</div>`:
+  `<div class="item"><small>Satz ${c.set} · Nach Aktion ${c.at}</small><br>
+  ${c.type==='liberoIn'?'Libero ein':'Libero aus'}: #${esc(numberOf(m,c.liberoId))} · regulär #${esc(numberOf(m,c.replacedId))}
+  ${c.unresolved?'<p>Nach Korrektur nicht anwendbar.</p>':''}
+  <button class="full" onclick="removeLiberoControl('${esc(c.id)}')">Libero-Wechsel löschen</button></div>`}));
+ events.forEach(e=>rows.push({at:m.events.indexOf(e),order:1,html:`<div class="item"><small>Satz ${e.set} · Ballwechsel ${e.rally}</small><br>Libero automatisch zurückgewechselt: #${esc(numberOf(m,e.liberoReturn.liberoId))}</div>`}));
+ return '<h3>Libero-Wechsel</h3>'+rows.sort((a,b)=>b.at-a.at||b.order-a.order).map(r=>r.html).join('');
+}
 function openLog(){
  const m=game();
- modal('Spielprotokoll',m.events.slice().reverse().map(e=>`
+ modal('Spielprotokoll',liberoLog(m)+(m.events.slice().reverse().map(e=>`
  <div class="item">
  <small>Satz ${e.set} · Ballwechsel ${e.rally||'–'} ·
  ${e.after?.us??0}:${e.after?.opp??0}</small>
@@ -1093,7 +1751,7 @@ function openLog(){
  <div class="grid2">
  <button onclick="editEvent('${e.id}')">Bearbeiten</button>
  <button class="red" onclick="deleteEvent('${e.id}')">Löschen</button>
- </div></div>`).join('')||'Noch keine Aktionen.');
+ </div></div>`).join('')||'Noch keine Aktionen.'));
 }
 function deleteEvent(id){
  if(!confirm('Aktion löschen und Spielstand neu berechnen?'))return;
@@ -1111,10 +1769,16 @@ function editEvent(id){
  ${Object.entries({...categories,manual:'Spielstand'}).map(([k,v])=>
  `<option value="${k}" ${k===e.category?'selected':''}>${v}</option>`).join('')}
  </select></label>
- <label>Ergebnis<select id="logResult">
+ <label>Ergebnis<select id="logResult" onchange="refreshPointOriginOptions()">
  ${[['point','Punkt für uns'],['error','Punkt Gegner'],
  ['positive','Positiv'],['neutral','Neutral']].map(([k,v])=>
  `<option value="${k}" ${k===e.result?'selected':''}>${v}</option>`).join('')}
+ </select></label>
+ <label>Punktursache<select id="logOrigin">
+ <option value="">Automatisch aus Aktion ableiten</option>
+ ${Object.entries(pointOriginLabels).map(([k,v])=>
+ `<option value="${k}" ${k===scoringOrigin(e)?'selected':''}
+ ${!validPointOrigin(k,e.result)?'disabled':''}>${v}</option>`).join('')}
  </select></label>
  <label>Qualität<select id="logQuality">
  <option value="">Keine Bewertung</option>
@@ -1123,6 +1787,12 @@ function editEvent(id){
  <label>Beschreibung<input id="logDetail" value="${esc(e.detail)}"></label>
  <button class="full green" onclick="saveEvent('${id}')">Änderung speichern</button>`);
 }
+function refreshPointOriginOptions(){
+ const result=$('logResult').value,field=$('logOrigin');
+ if(!field)return;
+ [...field.options].forEach(o=>{o.disabled=!!o.value&&!validPointOrigin(o.value,result)});
+ if(field.value&&!validPointOrigin(field.value,result))field.value='';
+}
 function saveEvent(id){
  const m=game(),e=m.events.find(x=>x.id===id);
  e.playerId=$('logPlayer').value||null;
@@ -1130,6 +1800,17 @@ function saveEvent(id){
  e.result=$('logResult').value;
  e.quality=$('logQuality').value===''?null:Number($('logQuality').value);
  e.detail=$('logDetail').value;
+ const selectedOrigin=$('logOrigin').value;
+ // An edit can change the scoring side. Never retain incompatible old origin metadata.
+ e.pointOrigin=validPointOrigin(selectedOrigin,e.result)
+  ?selectedOrigin:scoringOrigin({...e,pointOrigin:undefined});
+ // Opponent-sourced points/errors are team outcomes, never an individual player's action.
+ if(['opponentError','opponentPoint'].includes(e.pointOrigin)){
+  e.playerId=null;e.category='manual';e.quality=null;
+ }
+ if(e.category==='manual'){
+  e.playerId=null;e.quality=null;
+ }
  replay(m,e.set);save();renderLive();openLog();
 }
 // Vorzeitiges Beenden ohne Löschung oder sportliche Satzwertung.
@@ -1153,6 +1834,8 @@ function matchMenu(){
  modal('Spielverwaltung',`
  <button class="full" onclick="setupLineup()">Aufstellung / Aufschlagrecht</button>
  <button class="full" onclick="substituteMenu()">Spielerinnenwechsel</button>
+ <button class="full" onclick="liberoMenu()">Libero wechseln</button>
+ <button class="full" onclick="configureLiberos()">Liberos festlegen</button>
  <button class="full" onclick="manualRotate()">Rotation korrigieren</button>
  <button class="full" onclick="editMatchNumbers()">Trikotnummern dieses Spiels</button>
  <button class="full" onclick="previousSet()">Vorheriger Satz</button>
@@ -1225,6 +1908,109 @@ function prepareStats(){
  fillSelect('statsPlayer',db.players.map(p=>[p.id,p.name]),'Alle Spielerinnen');
 }
 const pct=(a,b)=>b?(100*a/b).toFixed(1)+' %':'–';
+const pointOriginLabels={
+ ownPoint:'Selbst erzielter Punkt',
+ opponentError:'Gegnerfehler',
+ ownError:'Eigenfehler',
+ opponentPoint:'Ausgespielter Gegnerpunkt',
+ unknownUs:'Unklarer Punkt für uns',
+ unknownOpp:'Unklarer Punkt für Gegner'
+};
+function validPointOrigin(origin,result){
+ return result==='point'?['ownPoint','opponentError','unknownUs'].includes(origin):
+        result==='error'?['ownError','opponentPoint','unknownOpp'].includes(origin):false;
+}
+function scoringOrigin(e){
+ if(!['point','error'].includes(e.result))return null;
+ const unknown=e.result==='point'?'unknownUs':'unknownOpp';
+ // Modern records have an explicit origin; incompatible metadata is not evidence.
+ if(e.pointOrigin!==undefined&&e.pointOrigin!==null)
+  return validPointOrigin(e.pointOrigin,e.result)?e.pointOrigin:unknown;
+ // Legacy data: only use known old labels or a recorded individual action.
+ const label=String(e.detail||'').trim().toLowerCase();
+ if(e.category==='manual'){
+  if(e.result==='point'&&label==='gegnerfehler')return 'opponentError';
+  if(e.result==='error'&&label==='eigenfehler')return 'ownError';
+  if(e.result==='point'&&label==='unser punkt')return 'ownPoint';
+  if(e.result==='error'&&label==='gegnerpunkt')return 'opponentPoint';
+ }
+ if(e.playerId&&Object.hasOwn(categories,e.category))
+  return e.result==='point'?'ownPoint':'ownError';
+ return unknown;
+}
+function emptyPointTotals(){
+ return {ownPoint:0,opponentError:0,ownError:0,opponentPoint:0,unknownUs:0,unknownOpp:0,us:0,opp:0,discrepancies:0};
+}
+function pointBreakdown(matches,selectedSet=null){
+ const totals=emptyPointTotals(),sets=[];
+ for(const m of matches){
+  const perSet=new Map();
+  const bySet=n=>{
+   if(!perSet.has(n))perSet.set(n,{...emptyPointTotals(),match:m,number:n});
+   return perSet.get(n);
+  };
+  const relevant=n=>selectedSet===null||Number(n)===Number(selectedSet);
+  for(const set of m.sets||[])if(relevant(set.number))bySet(Number(set.number));
+  for(const e of m.events||[]){
+   if(!relevant(e.set)||!['point','error'].includes(e.result))continue;
+   const row=bySet(Number(e.set)),origin=scoringOrigin(e);
+   if(origin)row[origin]++;
+   if(e.result==='point')row.us++;else row.opp++;
+  }
+  for(const row of perSet.values()){
+   const set=(m.sets||[]).find(s=>Number(s.number)===row.number);
+   // Imported old data can have a scoreboard but no matching events. Preserve the
+   // missing counts as unknown and flag differences rather than inventing causes.
+   for(const [side,unknown] of [['us','unknownUs'],['opp','unknownOpp']]){
+    const raw=set?.[side];
+    if(raw===null||raw===undefined||raw==='')continue;
+    const saved=Number(raw);
+    if(!Number.isSafeInteger(saved)||saved<0||saved===row[side])continue;
+    row.discrepancies++;
+    if(saved>row[side]){row[unknown]+=saved-row[side];row[side]=saved;}
+   }
+   for(const k of Object.keys(totals))totals[k]+=row[k];
+   sets.push(row);
+  }
+ }
+ return {totals,sets};
+}
+function pointSourceGraphic(total,parts){
+ const labels=parts.map(([key,n])=>`<li><span class="pointDot ${key}" aria-hidden="true"></span>
+ <span>${pointOriginLabels[n]}</span><b>${total[n]} · ${pct(total[n],parts.reduce((a,[,o])=>a+total[o],0))}</b></li>`).join('');
+ const sum=parts.reduce((a,[,n])=>a+total[n],0);
+ const segments=parts.map(([key,n])=>total[n]>0&&sum>0
+  ?`<span class="pointSegment ${key}" style="width:${100*total[n]/sum}%"></span>`:'').join('');
+ return `<div class="pointSourceBar" aria-hidden="true">${segments}</div>
+ <ul class="pointSourceLegend">${labels}</ul>`;
+}
+function renderPointBreakdown(matches,selectedSet){
+ const {totals:t,sets}=pointBreakdown(matches,selectedSet);
+ let html=`<div class="card pointSource"><h2>Punktentstehung &amp; Fehlerbilanz</h2>
+ <p class="muted">Teamwertung · Mannschafts-, Match-, Satz- und Datumsfilter werden berücksichtigt. Der Spielerinnenfilter gilt nur für die individuellen Statistiken.</p>
+ <div class="pointSourceGrid">
+ <div class="pointMetric"><small>Unsere Punkte</small><h2>${t.us}</h2>
+ ${pointSourceGraphic(t,[['earned','ownPoint'],['opponent-error','opponentError'],['unknown','unknownUs']])}</div>
+ <div class="pointMetric"><small>Gegnerpunkte</small><h2>${t.opp}</h2>
+ ${pointSourceGraphic(t,[['own-error','ownError'],['opponent','opponentPoint'],['unknown','unknownOpp']])}</div>
+ </div>
+ <div class="pointSourceGrid pointErrorRatios">
+ <div class="pointMetric"><small>Eigenfehler / unsere Punkte</small><h2>${pct(t.ownError,t.us)}</h2><small>${t.ownError} : ${t.us}</small></div>
+ <div class="pointMetric"><small>Gegnerfehler / unsere Punkte</small><h2>${pct(t.opponentError,t.us)}</h2><small>${t.opponentError} : ${t.us}</small></div>
+ <div class="pointMetric"><small>Fehlerbilanz</small><h2>${t.opponentError-t.ownError>0?'+':''}${t.opponentError-t.ownError}</h2><small>Gegnerfehler minus Eigenfehler</small></div>
+ </div>
+ <p class="muted">Die erste Fehlerquote ist ein Verhältniswert, kein Anteil an unseren erzielten Punkten; sie kann über 100 % liegen. Gegnerfehler hingegen ergeben direkte Punkte für uns.</p>`;
+ if(t.unknownUs||t.unknownOpp)html+=`<p class="muted" role="note">Nicht eindeutig zuordenbar: ${t.unknownUs} unserer Punkte und ${t.unknownOpp} Gegnerpunkte. Historische Ursachen werden nicht geschätzt; Fehlerwerte sind damit Mindestwerte.</p>`;
+ if(t.discrepancies)html+=`<p class="muted" role="note">Bei älteren Daten stimmen gespeicherter Spielstand und erfasste Ballwechsel nicht vollständig überein. Fehlende Punkte bleiben unklar, vorhandene Aktionen werden nicht verworfen.</p>`;
+ if(sets.length){
+  html+=`<h3>Vergleich nach Spiel und Satz</h3><div class="tablewrap pointSetCompare"><table>
+  <thead><tr><th>Spiel / Satz</th><th>Punkte</th><th>Selbst erzielt</th><th>Gegnerfehler</th><th>Eigenfehler</th><th>Gegner erzielt</th><th>Unklar (W:G)</th></tr></thead><tbody>`;
+  html+=sets.map(r=>`<tr><th scope="row">${esc(r.match.date)} · ${esc(r.match.team)} – ${esc(r.match.opponent)}<br>Satz ${esc(r.number)}</th>
+  <td>${r.us}:${r.opp}</td><td>${r.ownPoint}</td><td>${r.opponentError}</td><td>${r.ownError}</td><td>${r.opponentPoint}</td><td>${r.unknownUs}:${r.unknownOpp}</td></tr>`).join('');
+  html+='</tbody></table></div>';
+ }else html+='<p class="muted">Noch keine Spiele für diese Filter erfasst.</p>';
+ return html+'</div>';
+}
 function renderStats(){
  const matches=db.matches.filter(m=>
  (!$('statsTeam').value||m.teamId===$('statsTeam').value)&&
@@ -1237,7 +2023,8 @@ function renderStats(){
  (!$('statsPlayer').value||e.playerId===$('statsPlayer').value));
  const points=events.filter(e=>e.result==='point').length;
  const errors=events.filter(e=>e.result==='error').length;
- let html=`<div class="card"><h2>Übersicht</h2>
+ let html=renderPointBreakdown(matches,$('statsSet').value?Number($('statsSet').value):null);
+ html+=`<div class="card"><h2>Spielerinnenaktionen</h2>
  <div class="grid3 center">
  <div>Aktionen<h2>${events.length}</h2></div>
  <div>Punkte<h2>${points}</h2></div>
@@ -1349,15 +2136,22 @@ function backup(){
  download('volleyball_backup.json',JSON.stringify(db,null,2),'application/json');
 }
 async function restore(event){
+ const input=event.target;
+ if(!input.files?.[0])return;
+ const previous={db,current,chosen,chosenAction,storageReadFailed,lastSaveOk,status:$('saveState').textContent};
  try{
-  const d=JSON.parse(await event.target.files[0].text());
-  if(!Array.isArray(d.teams)||!Array.isArray(d.players)||
-   !Array.isArray(d.matches))throw Error();
-  if(!confirm('Aktuelle Daten durch Sicherung ersetzen?')){event.target.value='';return;}
-  db=d;migrate();current=db.currentMatch||null;
-  save();showPage('teams');notify('Sicherung wiederhergestellt.');
- }catch(e){notify('Ungültige Sicherungsdatei.')}
- event.target.value='';
+  const d=validateBackup(JSON.parse(await input.files[0].text()));
+  if(!confirm('Aktuelle Daten durch Sicherung ersetzen?'))return;
+  db=d;migrate();current=db.matches.some(m=>m.id===db.currentMatch)?db.currentMatch:db.matches.at(-1)?.id||null;
+  chosen=null;chosenAction=null;storageReadFailed=false;
+  if(!save())throw Error('Speichern fehlgeschlagen');
+  showPage('teams');notify('Sicherung wiederhergestellt.');
+ }catch(e){
+  db=previous.db;current=previous.current;chosen=previous.chosen;chosenAction=previous.chosenAction;
+  storageReadFailed=previous.storageReadFailed;lastSaveOk=previous.lastSaveOk;
+  $('saveState').textContent=previous.status;
+  notify('Sicherung konnte nicht übernommen werden. Bisherige Daten bleiben erhalten.');
+ }finally{input.value='';}
 }
 function xmlMatch(m){
  let x=`<match id="${esc(m.id)}" teamId="${esc(m.teamId)}" status="${matchStatus(m)}" abortedAt="${esc(m.abortedAt)}">
@@ -1370,9 +2164,15 @@ function xmlMatch(m){
  number="${esc(p.number)}">${esc(p.name)}</player>`);
  x+='</roster><lineups>';
  Object.entries(m.lineups).forEach(([s,l])=>
- Object.entries(l).forEach(([pos,id])=>x+=
- `<position set="${s}" position="${pos}" playerId="${esc(id)}"/>`));
- x+='</lineups><substitutions>';
+ Object.entries(effectiveLineup(m,l,activeLibero(m,Number(s)))).forEach(([pos,id])=>x+=
+ `<position set="${esc(s)}" position="${esc(pos)}" playerId="${esc(id)}"/>`));
+ x+='</lineups>';
+ if(configuredLiberos(m).length){
+  x+='<liberos>'+configuredLiberos(m).map(id=>`<libero playerId="${esc(id)}"/>`).join('')+'</liberos><regularLineups>';
+  Object.entries(m.lineups).forEach(([s,l])=>Object.entries(l).forEach(([pos,id])=>x+=`<position set="${esc(s)}" position="${esc(pos)}" playerId="${esc(id)}"/>`));
+  x+='</regularLineups>';
+ }
+ x+='<substitutions>';
  m.substitutions.forEach(s=>x+=`<substitution set="${s.set}"
  position="${s.position}" out="${esc(s.out)}" in="${esc(s.in)}"
  type="${esc(s.type)}" time="${esc(s.time)}"/>`);
@@ -1380,14 +2180,16 @@ function xmlMatch(m){
  m.events.forEach(e=>{
   x+=`<event id="${esc(e.id)}" set="${e.set}" rally="${e.rally||''}"
  playerId="${esc(e.playerId)}" category="${esc(e.category)}"
- result="${esc(e.result)}" quality="${e.quality??''}"
+ result="${esc(e.result)}" quality="${e.quality??''}" pointOrigin="${esc(scoringOrigin(e))}"
  detail="${esc(e.detail)}" time="${esc(e.time)}">
  <before us="${e.before?.us??0}" opponent="${e.before?.opp??0}"/>
  <after us="${e.after?.us??0}" opponent="${e.after?.opp??0}"/>
  <serveBefore>${esc(e.serveBefore)}</serveBefore><lineupBefore>`;
   Object.entries(e.lineupBefore||{}).forEach(([pos,id])=>
    x+=`<position number="${pos}" playerId="${esc(id)}"/>`);
-  x+='</lineupBefore></event>';
+  x+='</lineupBefore>';
+  if(e.liberoReturn)x+=`<liberoReturn playerId="${esc(e.liberoReturn.liberoId)}" replacedId="${esc(e.liberoReturn.replacedId)}"/>`;
+  x+='</event>';
  });
  return x+'</events></match>';
 }
@@ -1413,18 +2215,22 @@ function exportXML(scope){
  x+=matches.map(xmlMatch).join('')+'</volleyballDatabase>';
  download('volleyball_'+scope+'.xml',x,'application/xml');
 }
+function csvCell(v){
+ const t=String(v??'');
+ return typeof v==='string'&&/^[\s]*[=+@-]/.test(t)?"'"+t:t;
+}
 function exportCSV(){
  const m=game();if(!m)return notify('Spiel auswählen.');
  const rows=[['Team','Gegner','Datum','Satz','Ballwechsel','Spielerin',
- 'Spieler-ID','Nummer','Kategorie','Ergebnis','Qualität','Beschreibung','Zeit','Spielstatus','Satzstatus']];
+ 'Spieler-ID','Nummer','Kategorie','Ergebnis','Qualität','Beschreibung','Zeit','Spielstatus','Satzstatus','Punktursache']];
  m.events.forEach(e=>rows.push([
   m.team,m.opponent,m.date,e.set,e.rally,
   e.playerId?nameOf(m,e.playerId):'',e.playerId,
   e.playerId?numberOf(m,e.playerId):'',
-  e.category,e.result,e.quality,e.detail,e.time,matchStatus(m),setStatus(m.sets.find(s=>s.number===e.set))
+  e.category,e.result,e.quality,e.detail,e.time,matchStatus(m),setStatus(m.sets.find(s=>s.number===e.set)),pointOriginLabels[scoringOrigin(e)]||''
  ]));
  const csv='\ufeff'+rows.map(r=>r.map(v=>
- '"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ '"'+csvCell(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
  download('volleyball_'+m.date+'.csv',csv,'text/csv');
 }
 load();

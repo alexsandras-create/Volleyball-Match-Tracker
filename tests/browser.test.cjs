@@ -58,11 +58,12 @@ const click = (p,name) => p.getByRole('button',{name,exact:true}).click();
 const nav = (p,name) => p.locator('[data-page="'+name+'"]').click();
 const snapshot = p => p.evaluate(key => JSON.parse(localStorage.getItem(key)),KEY);
 const current = async p => (await snapshot(p)).matches.at(-1);
-async function start(p, {bestOf='5',serve='opp'}={}) {
+async function start(p, {bestOf='5',serve='opp',liberos=[]}={}) {
   await nav(p,'match');
   await p.locator('#matchTeam').selectOption(teamId);
   await p.locator('#opponent').fill('Testgegner');
   await p.locator('#bestOf').selectOption(bestOf);
+  for(const id of liberos)await p.locator('[data-libero="'+id+'"]').check();
   await click(p,'Spiel starten');
   for (const [pos,id] of Object.entries(startingLineup)) {
     await p.locator('[data-lineup="'+pos+'"]').selectOption(id);
@@ -228,4 +229,95 @@ test('unknown initial serve does not rotate; closed and aborted sets retain data
   assert.equal((await current(p)).sets[0].us,1);
   assert.equal(await p.locator('.manualPoints button.green').isDisabled(),true);
   assert.equal(await p.locator('#setScore').textContent(),'0 : 0');
+});
+
+test('live point-origin controls distinguish earned points and faults; team ratios update after log correction', async t => {
+  const {page:p}=await session(t);
+  await start(p);
+  for (const selector of ['.manualPoints .pointWin','.manualPoints button.green','.manualPoints button.red','.manualPoints .pointLoss']) {
+    await p.locator(selector).click();
+    await pause();
+  }
+  await score(p,2,2);
+  assert.deepEqual((await current(p)).events.map(e=>e.pointOrigin),['ownPoint','opponentError','ownError','opponentPoint']);
+  await nav(p,'stats');
+  assert.match(await p.locator('.pointSource').innerText(),/Eigenfehler \/ unsere Punkte\s+50\.0 %/);
+  assert.match(await p.locator('.pointSource').innerText(),/Gegnerfehler \/ unsere Punkte\s+50\.0 %/);
+  await nav(p,'live');
+  await click(p,'Protokoll');
+  await p.locator('#modalContent .item').filter({hasText:'Gegnerpunkt'}).getByRole('button',{name:'Bearbeiten'}).click();
+  await p.locator('#logOrigin').selectOption('ownError');
+  await p.locator('#logDetail').fill('Eigenfehler');
+  await click(p,'Änderung speichern');
+  await click(p,'Schließen');
+  await score(p,2,2);
+  await nav(p,'stats');
+  assert.match(await p.locator('.pointSource').innerText(),/Eigenfehler \/ unsere Punkte\s+100\.0 %/);
+});
+
+test('mobile pointer long press toggles Libero and rotation automatically returns regular player', async t=>{
+  const {context,page:p}=await session(t);
+  await start(p,{liberos:['p7']});
+  const pos=p.locator('[data-court-pos="5"]');
+  async function hold(){
+    await pos.scrollIntoViewIfNeeded();const box=await pos.boundingBox();
+    assert.ok(box);
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await p.mouse.down();await p.waitForTimeout(620);await p.mouse.up();
+  }
+  await hold();
+  assert.match(await pos.textContent(),/LIBERO/);
+  assert.equal((await current(p)).lineups[1]['5'],'p5');
+  assert.equal((await current(p)).liberoActive[1].liberoId,'p7');
+  await score(p,0,0);
+  assert.equal((await current(p)).events.length,0);
+  await hold();
+  assert.doesNotMatch(await pos.textContent(),/LIBERO/);
+  assert.equal((await current(p)).liberoActive[1],undefined);
+  // Chromium mobile touch events, separate from the previous mouse-pointer test.
+  const client=await context.newCDPSession(p);
+  await pos.scrollIntoViewIfNeeded();const box=await pos.boundingBox();
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+  await p.waitForTimeout(620);
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await p.waitForFunction(()=>document.querySelector('[data-court-pos="5"]')?.classList.contains('libero-active'));
+  await p.locator('.manualPoints button.green').click();
+  await score(p,1,0);
+  const match=await current(p);
+  assert.equal(match.liberoActive[1],undefined);
+  assert.equal(match.events[0].liberoReturn.liberoId,'p7');
+  assert.equal(match.events[0].lineupBefore['5'],'p7');
+  assert.equal(match.events[0].lineupAfter['4'],'p5');
+  assert.match(await p.locator('#feedback').textContent(),/Libero automatisch zurückgewechselt/);
+});
+
+test('responsive layouts: every view fits width and live controls remain reachable', async t=>{
+  const sizes=[{width:390,height:844},{width:320,height:568},{width:1024,height:768},{width:1280,height:800}];
+  const check=async p=>assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true,'Unexpected horizontal page overflow');
+  async function shot(p,label,viewport){
+    if(!process.env.VOLLEY_SCREENSHOTS)return;
+    await fs.mkdir(path.join(root,'test-results','screenshots'),{recursive:true});
+    await p.screenshot({path:path.join(root,'test-results','screenshots',viewport.width+'x'+viewport.height+'-'+label+'.png'),fullPage:true,animations:'disabled'});
+  }
+  for(const viewport of sizes){
+    const {page:p}=await session(t,viewport);
+    await check(p);await shot(p,'teams',viewport);
+    await nav(p,'match');await check(p);await shot(p,'match',viewport);
+    await start(p,{liberos:['p7']});
+    await check(p);
+    const court=p.locator('.court button');assert.equal(await court.count(),6);
+    for(const button of await court.all()){
+      const rect=await button.boundingBox();assert.ok(rect&&rect.width>=44&&rect.height>=44,'Court touch target must be at least 44px');
+    }
+    if(viewport.width>=1024){const stage=await p.locator('#stage').boundingBox(),card=await p.locator('#live > .card').first().boundingBox();assert.ok(stage.x>card.x,'Landscape live view should split score and court');}
+    for(const button of await p.locator('.manualPoints button').all()){
+      await button.scrollIntoViewIfNeeded();assert.ok(await button.isVisible());
+      const r=await button.boundingBox();assert.ok(r.height>=44,'Manual score touch target too short');
+    }
+    await p.locator('#stage').scrollIntoViewIfNeeded();await shot(p,'live',viewport);
+    await p.locator('.manualPoints button.green').click();await pause();
+    await p.locator('.manualPoints button.red').click();await pause();
+    await nav(p,'stats');await check(p);assert.ok(await p.locator('.pointSource').isVisible());await shot(p,'stats',viewport);
+    await nav(p,'history');await check(p);await shot(p,'export',viewport);
+  }
 });
