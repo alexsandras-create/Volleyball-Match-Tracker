@@ -190,3 +190,80 @@ test('empty set arrays and malicious Libero control identifiers cannot be import
  run("m.sets=[{number:1,us:0,opp:0,closed:false,serve:'opp'}]");
  assert.throws(()=>run(`m.controls=[{id:"bad' id",set:1,at:0,type:'liberoIn',liberoId:'p7',replacedId:'p5',position:'5'}];validateBackup(db)`),/Ungültige Sicherungsstruktur/);
 });
+
+test('advanced role priorities are deterministic and follow the effective rotation in all six positions',()=>{
+ const {run,json}=app();
+ run("m.roster[0].role='setter';m.roster[1].role='outside';m.roster[2].role='middle';m.roster[3].role='opposite';m.roster[4].role='universal';m.roster[5].role='outside'");
+ const expected=[['p1',['setting','defense'],true,false],['p2',['reception','attack'],false,true],['p3',['block','attack'],false,true],['p4',['attack','block'],false,true],['p5',['reception','defense'],false,false],['p6',['reception','defense'],false,false]];
+ for(const [id,pair,service,block] of expected){
+  const actions=json(`availableActions(m,'${id}')`);
+  assert.deepEqual(actions.slice(0,2),pair,id);
+  assert.equal(actions.includes('service'),service,id);
+  assert.equal(actions.includes('block'),block,id);
+  assert.equal(new Set(actions).size,actions.length);
+  for(const basic of ['setting','reception','attack','defense','badplay'])assert.ok(actions.includes(basic));
+ }
+ assert.deepEqual(json("availableActions(m,'p7')"),['reception','defense','attack','setting','badplay']);
+ run("setOf(m).serve='us'");
+ assert.deepEqual(json("availableActions(m,'p1').slice(0,2)"),['service','setting']);
+ run("setOf(m).serve=null");
+ assert.deepEqual(json("availableActions(m,'p1').slice(0,2)"),['setting','defense']);
+ assert.ok(run("availableActions(m,'p1').includes('service')"));
+});
+
+test('side-out, service loss, rotation, correction, and substitutions recalculate available actions without changing old events',()=>{
+ const {run,json}=app();
+ run("m.roster[1].role='outside'; add('positive','reception','p2',3)");
+ assert.deepEqual(json("availableActions(m,'p2').slice(0,2)"),['reception','attack']);
+ run("add('point','attack','p2',3)");
+ assert.equal(run("positionOf(lineup(m),'p2')"),'1');
+ assert.deepEqual(json("availableActions(m,'p2').slice(0,2)"),['service','reception']);
+ assert.equal(run("availableActions(m,'p1').includes('service')"),false);
+ run("add('error','service','p2',0)");
+ assert.equal(run("positionOf(lineup(m),'p2')"),'1');
+ assert.deepEqual(json("availableActions(m,'p2').slice(0,2)"),['reception','defense']);
+ run("add('point','attack','p3',3)");
+ assert.equal(run("positionOf(lineup(m),'p2')"),'6');
+ assert.equal(run("availableActions(m,'p2').includes('service')"),false);
+ run("removeEvent(m.events.at(-1).id)");
+ assert.equal(run("positionOf(lineup(m),'p2')"),'1');
+ assert.equal(run("availableActions(m,'p2').includes('service')"),true);
+ assert.equal(run("m.events[2].category"),'service');
+ run("m.controls.push({id:'role-sub',type:'substitution',set:1,at:m.events.length,position:'4',in:'p7'});replay(m)");
+ assert.equal(run("positionOf(lineup(m),'p7')"),'4');
+ assert.equal(run("availableActions(m,'p7').includes('block')"),true);
+ assert.equal(run("availableActions(m,'p7').includes('service')"),false);
+});
+
+test('libero, unassigned players and pending selection respect effective position, not master role',()=>{
+ const {run,json,node}=app();
+ run("m.liberoIds=['p7'];m.roster[6].role='libero';setActiveLibero(m,{liberoId:'p7',replacedId:'p1'});setOf(m).serve='us'");
+ assert.equal(run("positionOf(lineup(m),'p7')"),'1');
+ assert.deepEqual(json("availableActions(m,'p7')"),['reception','defense','setting','attack','badplay']);
+ assert.equal(run("availableActions(m,'p1').includes('service')"),false);
+ run("chosen='p7';chosenAction='service';captureMode='advanced';renderLive()");
+ assert.equal(run('chosenAction'),null);
+ assert.doesNotMatch(node('stage').innerHTML,/data-action="service"|data-action="block"/);
+ run("chooseAction('block')");assert.equal(run('chosenAction'),null);
+ run("chosenAction='service';record(0)");assert.equal(run('m.events.length'),0);
+ run("captureMode='simple';chosen='p7';chosenAction='simple';record(0)");assert.equal(run('m.events.length'),1);
+});
+
+test('player and team role defaults are optional and match snapshots remain independent; legacy backups and role XML stay safe',()=>{
+ const {run,json}=app();
+ run("db.players.push({id:'p1',name:'Test',number:'1',role:'setter'}); setTeamRole(db.teams[0],'p1','outside')");
+ assert.equal(run("teamRole(db.teams[0],db.players[0])"),'outside');
+ assert.equal(run("matchRole(m,'p1')"),'universal','legacy game must not infer the role from newer master data');
+ run("m.roster[0].role='middle';setTeamRole(db.teams[0],'p1','opposite');db.players[0].role='libero'");
+ assert.equal(run("matchRole(m,'p1')"),'middle');
+ assert.equal(run("teamRole(db.teams[0],db.players[0])"),'opposite');
+ assert.match(run('xmlMatch(m)'),/role="middle"/);
+ run('save();load()');assert.equal(run("matchRole(game(),'p1')"),'middle');
+ const persisted=json('game().roster[0]');assert.equal(persisted.role,'middle');
+ assert.throws(()=>run("const bad=clone(db);bad.players[0].role='bogus';validateBackup(bad)"),/Ungültige Sicherungsstruktur/);
+ assert.throws(()=>run("const badTeam=clone(db);badTeam.teams[0].playerRoles={p1:'bogus'};validateBackup(badTeam)"),/Ungültige Sicherungsstruktur/);
+ assert.throws(()=>run("const badRoster=clone(db);badRoster.matches[0].roster[0].role='bogus';validateBackup(badRoster)"),/Ungültige Sicherungsstruktur/);
+ run("setTeamRole(db.teams[0],'p1',null);delete db.players[0].role;delete game().roster[0].role;validateBackup(db)");
+ assert.equal(run("teamRole(db.teams[0],db.players[0])"),'universal');
+ assert.equal(run("matchRole(game(),'p1')"),'universal');
+});
