@@ -140,3 +140,53 @@ test('complete five-set synthetic game and replay produce the same final scores'
   assert.equal(run('matchStatus(m)'),'Beendet');
   const before=json('m.sets');run('replay(m)');assert.deepEqual(json('m.sets'),before);
 });
+
+test('bad backup and unsafe imported ids are rejected without replacing the active game', async()=>{
+  const {run,json,node,values,context}=app();
+  run("add('point')");
+  const before=values.get(KEY);
+  context.input={files:[{text:async()=>JSON.stringify({teams:[{id:"invalid' id"}],players:[],matches:[]})}],value:'bad.json'};
+  await run('restore({target:input})');
+  assert.equal(values.get(KEY),before);
+  assert.equal(json('game().sets[0].us'),1);
+  assert.match(node('toast').textContent,/Bisherige Daten bleiben erhalten/);
+});
+test('failed write on restore restores in-memory state and keeps prior storage', async()=>{
+  const {run,json,node,values,context}=app();
+  run("add('point')");
+  const before=values.get(KEY);
+  context.input={files:[{text:async()=>JSON.stringify({teams:[],players:[],matches:[]})}],value:'backup.json'};
+  context.localStorage.setItem=()=>{throw new Error('test quota');};
+  await run('restore({target:input})');
+  assert.equal(values.get(KEY),before);
+  assert.equal(json('game().sets[0].us'),1);
+  assert.match(node('toast').textContent,/Bisherige Daten bleiben erhalten/);
+});
+test('corrupt local database is not silently overwritten',()=>{
+  const {run,values,node}=app();
+  values.set(KEY,'{unreadable');
+  run('load()');
+  assert.equal(run('save()'),false);
+  assert.equal(values.get(KEY),'{unreadable');
+  assert.equal(node('saveState').textContent,'Speicherfehler');
+});
+test('failed action write cannot show misleading saved feedback',()=>{
+  const {run,node,context}=app();
+  context.localStorage.setItem=()=>{throw new Error('test quota');};
+  run("save();feedback('Punkt gespeichert')");
+  assert.match(node('feedback').textContent,/Nicht gespeichert/);
+});
+test('CSV cells preserve numeric data but neutralize user-controlled spreadsheet formulas',()=>{
+  const {run}=app();
+  assert.equal(run("csvCell('=1+1')"),"'=1+1");
+  assert.equal(run("csvCell('  @test')"),"'  @test");
+  assert.equal(run('csvCell(-5)'),'-5');
+  assert.equal(run("csvCell('Testteam')"),'Testteam');
+});
+
+test('empty set arrays and malicious Libero control identifiers cannot be imported',()=>{
+ const {run}=app();
+ assert.throws(()=>run('m.sets=[];validateBackup(db)'),/Ungültige Sicherungsstruktur/);
+ run("m.sets=[{number:1,us:0,opp:0,closed:false,serve:'opp'}]");
+ assert.throws(()=>run(`m.controls=[{id:"bad' id",set:1,at:0,type:'liberoIn',liberoId:'p7',replacedId:'p5',position:'5'}];validateBackup(db)`),/Ungültige Sicherungsstruktur/);
+});
